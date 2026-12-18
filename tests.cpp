@@ -43,10 +43,10 @@
 #include "misc.h"
 #include "cuda_memtest.h"
 
-static thread_local unsigned long* err_addr;
-static thread_local unsigned long* err_expect;
-static thread_local unsigned long* err_current;
-static thread_local unsigned long* err_second_read;
+static thread_local unsigned long long* err_addr;
+static thread_local unsigned long long* err_expect;
+static thread_local unsigned long long* err_current;
+static thread_local unsigned long long* err_second_read;
 static thread_local unsigned int* err_count;
 static thread_local unsigned int unreported_errors=0;
 thread_local memtest_time_point last_report_time;
@@ -58,7 +58,7 @@ extern unsigned exit_on_error ;
 extern unsigned int email_notification;
 extern char emails[];
 extern unsigned int global_pattern;
-extern unsigned long global_pattern_long;
+extern unsigned long long global_pattern_long;
 extern unsigned int num_iterations;
 extern unsigned int num_passes;
 extern char driver_info[MAX_STR_LEN];
@@ -75,10 +75,10 @@ extern char driver_info[MAX_STR_LEN];
 #define RECORD_ERR(err, p, expect, current) do{		\
 	unsigned int idx = atomicAdd(err, 1);		\
 	idx = idx % MAX_ERR_RECORD_COUNT;		\
-	err_addr[idx] = (unsigned long)p;		\
-	err_expect[idx] = (unsigned long)expect;	\
-	err_current[idx] = (unsigned long)current;	\
-	err_second_read[idx] = (unsigned long)(*p);	\
+	err_addr[idx] = (unsigned long long)p;		\
+	err_expect[idx] = (unsigned long long)expect;	\
+	err_current[idx] = (unsigned long long)current;	\
+	err_second_read[idx] = (unsigned long long)(*p);	\
 }while(0)
 
 
@@ -107,17 +107,17 @@ unsigned int
 error_checking(const char* msg, unsigned int blockidx)
 {
     unsigned int err = 0;
-    unsigned long host_err_addr[MAX_ERR_RECORD_COUNT];
-    unsigned long host_err_expect[MAX_ERR_RECORD_COUNT];
-    unsigned long host_err_current[MAX_ERR_RECORD_COUNT];
-    unsigned long host_err_second_read[MAX_ERR_RECORD_COUNT];
+    unsigned long long host_err_addr[MAX_ERR_RECORD_COUNT];
+    unsigned long long host_err_expect[MAX_ERR_RECORD_COUNT];
+    unsigned long long host_err_current[MAX_ERR_RECORD_COUNT];
+    unsigned long long host_err_second_read[MAX_ERR_RECORD_COUNT];
     unsigned int i;
 
     CUERR(MEMTEST_API_PREFIX(Memcpy)((void*)&err, (void*)err_count, sizeof(unsigned int), MEMTEST_API_PREFIX(MemcpyDeviceToHost)));
-    CUERR(MEMTEST_API_PREFIX(Memcpy)((void*)&host_err_addr[0], (void*)err_addr, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT, MEMTEST_API_PREFIX(MemcpyDeviceToHost)));
-    CUERR(MEMTEST_API_PREFIX(Memcpy)((void*)&host_err_expect[0], (void*)err_expect, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT, MEMTEST_API_PREFIX(MemcpyDeviceToHost)));
-    CUERR(MEMTEST_API_PREFIX(Memcpy)((void*)&host_err_current[0], (void*)err_current, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT, MEMTEST_API_PREFIX(MemcpyDeviceToHost)));
-    CUERR(MEMTEST_API_PREFIX(Memcpy)((void*)&host_err_second_read[0], (void*)err_second_read, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT, MEMTEST_API_PREFIX(MemcpyDeviceToHost)));
+    CUERR(MEMTEST_API_PREFIX(Memcpy)((void*)&host_err_addr[0], (void*)err_addr, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT, MEMTEST_API_PREFIX(MemcpyDeviceToHost)));
+    CUERR(MEMTEST_API_PREFIX(Memcpy)((void*)&host_err_expect[0], (void*)err_expect, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT, MEMTEST_API_PREFIX(MemcpyDeviceToHost)));
+    CUERR(MEMTEST_API_PREFIX(Memcpy)((void*)&host_err_current[0], (void*)err_current, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT, MEMTEST_API_PREFIX(MemcpyDeviceToHost)));
+    CUERR(MEMTEST_API_PREFIX(Memcpy)((void*)&host_err_second_read[0], (void*)err_second_read, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT, MEMTEST_API_PREFIX(MemcpyDeviceToHost)));
 
 #define ERR_MSG_LENGTH 4096
     char error_msg[ERR_MSG_LENGTH];
@@ -151,10 +151,10 @@ error_checking(const char* msg, unsigned int blockidx)
 	emsg += sprintf(emsg, "\n");
 
 	for (i =0; i < MIN(MAX_ERR_RECORD_COUNT, err); i++){
-	    FPRINTF("ERROR: %dth error, expected value=0x%lx, current value=0x%lx, diff=0x%lx (second_read=0x%lx, expect=0x%lx, diff with expected value=0x%lx)\n",
+	    FPRINTF("ERROR: %dth error, expected value=0x%llx, current value=0x%llx, diff=0x%llx (second_read=0x%llx, expect=0x%llx, diff with expected value=0x%llx)\n",
 		    i, host_err_expect[i], host_err_current[i], host_err_expect[i] ^ host_err_current[i],
 		    host_err_second_read[i], host_err_expect[i]  , host_err_expect[i] ^ host_err_second_read[i]);
-	    emsg += sprintf(emsg, "ERROR: %dth error, expected value=0x%lx, current value=0x%lx, diff=0x%lx (second_read=0x%lx, expect=0x%lx, diff with expected value=0x%lx)\n",
+	    emsg += sprintf(emsg, "ERROR: %dth error, expected value=0x%llx, current value=0x%llx, diff=0x%llx (second_read=0x%llx, expect=0x%llx, diff with expected value=0x%llx)\n",
 			    i, host_err_expect[i], host_err_current[i], host_err_expect[i] ^ host_err_current[i],
 			    host_err_second_read[i], host_err_expect[i], host_err_expect[i] ^ host_err_second_read[i]);
 
@@ -188,9 +188,9 @@ error_checking(const char* msg, unsigned int blockidx)
 	    }
 	}
 	CUERR(MEMTEST_API_PREFIX(Memset)(err_count, 0, sizeof(unsigned int)));
-	CUERR(MEMTEST_API_PREFIX(Memset)((void*)&err_addr[0], 0, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT));
-	CUERR(MEMTEST_API_PREFIX(Memset)((void*)&err_expect[0], 0, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT));
-	CUERR(MEMTEST_API_PREFIX(Memset)((void*)&err_current[0], 0, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT));
+	CUERR(MEMTEST_API_PREFIX(Memset)((void*)&err_addr[0], 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
+	CUERR(MEMTEST_API_PREFIX(Memset)((void*)&err_expect[0], 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
+	CUERR(MEMTEST_API_PREFIX(Memset)((void*)&err_current[0], 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
 	if (exit_on_error){
 	    CUERR(MEMTEST_API_PREFIX(DeviceReset)());
 	    exit(ERR_BAD_STATE);
@@ -235,7 +235,7 @@ kernel_move_inv_write(char* _ptr, char* end_ptr, unsigned int pattern)
 
 __global__ void
 kernel_move_inv_readwrite(char* _ptr, char* end_ptr, unsigned int p1, unsigned int p2, unsigned int* err,
-			  unsigned long* err_addr, unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+			  unsigned long long* err_addr, unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     unsigned int i;
     unsigned int* ptr = (unsigned int*) (_ptr + blockIdx.x*BLOCKSIZE);
@@ -257,7 +257,7 @@ kernel_move_inv_readwrite(char* _ptr, char* end_ptr, unsigned int p1, unsigned i
 
 __global__ void
 kernel_move_inv_read(char* _ptr, char* end_ptr,  unsigned int pattern, unsigned int* err,
-		     unsigned long* err_addr, unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read )
+		     unsigned long long* err_addr, unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read )
 {
     unsigned int i;
     unsigned int* ptr = (unsigned int*) (_ptr + blockIdx.x*BLOCKSIZE);
@@ -324,8 +324,8 @@ move_inv_test(char* ptr, unsigned int tot_num_blocks, unsigned int p1, unsigned 
 /*
 __global__ void
 kernel_test0_write(char* _ptr, char* end_ptr, unsigned int pattern,
-		   unsigned int* err, unsigned long* err_addr,
-		   unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+		   unsigned int* err, unsigned long long* err_addr,
+		   unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     unsigned int i;
     unsigned int* ptr = (unsigned int*) (_ptr + blockIdx.x*BLOCKSIZE);
@@ -345,8 +345,8 @@ kernel_test0_write(char* _ptr, char* end_ptr, unsigned int pattern,
 
 __global__ void
 kernel_test0_readwrite(char* _ptr, char* end_ptr, unsigned int pattern, unsigned int prev_pattern,
-	     unsigned int* err, unsigned long* err_addr,
-	     unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+	     unsigned int* err, unsigned long long* err_addr,
+	     unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     unsigned int i;
     unsigned int* ptr = (unsigned int*) (_ptr + blockIdx.x*BLOCKSIZE);
@@ -410,13 +410,13 @@ kernel_test0_global_write(char* _ptr, char* _end_ptr)
 
     unsigned int pattern = 1;
 
-    unsigned long mask = 4;
+    unsigned long long mask = 4;
 
     *ptr = pattern;
 
     while(ptr < end_ptr){
 
-	ptr = (unsigned int*) ( ((unsigned long)orig_ptr) | mask);
+	ptr = (unsigned int*) ( ((unsigned long long)orig_ptr) | mask);
 	if (ptr == orig_ptr){
 	    mask = mask <<1;
 	    continue;
@@ -434,8 +434,8 @@ kernel_test0_global_write(char* _ptr, char* _end_ptr)
 }
 
 __global__ void
-kernel_test0_global_read(char* _ptr, char* _end_ptr, unsigned int* err, unsigned long* err_addr,
-			 unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+kernel_test0_global_read(char* _ptr, char* _end_ptr, unsigned int* err, unsigned long long* err_addr,
+			 unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     unsigned int* ptr = (unsigned int*)_ptr;
     unsigned int* end_ptr = (unsigned int*)_end_ptr;
@@ -443,7 +443,7 @@ kernel_test0_global_read(char* _ptr, char* _end_ptr, unsigned int* err, unsigned
 
     unsigned int pattern = 1;
 
-    unsigned long mask = 4;
+    unsigned long long mask = 4;
 
     if (*ptr != pattern){
 	RECORD_ERR(err, ptr, pattern, *ptr);
@@ -451,7 +451,7 @@ kernel_test0_global_read(char* _ptr, char* _end_ptr, unsigned int* err, unsigned
 
     while(ptr < end_ptr){
 
-	ptr = (unsigned int*) ( ((unsigned long)orig_ptr) | mask);
+	ptr = (unsigned int*) ( ((unsigned long long)orig_ptr) | mask);
 	if (ptr == orig_ptr){
 	    mask = mask <<1;
 	    continue;
@@ -486,13 +486,13 @@ kernel_test0_write(char* _ptr, char* end_ptr)
 
     unsigned int pattern = 1;
 
-    unsigned long mask = 4;
+    unsigned long long mask = 4;
 
     *ptr = pattern;
 
     while(ptr < block_end){
 
-	ptr = (unsigned int*) ( ((unsigned long)orig_ptr) | mask);
+	ptr = (unsigned int*) ( ((unsigned long long)orig_ptr) | mask);
 	if (ptr == orig_ptr){
 	    mask = mask <<1;
 	    continue;
@@ -511,8 +511,8 @@ kernel_test0_write(char* _ptr, char* end_ptr)
 
 
 __global__ void
-kernel_test0_read(char* _ptr, char* end_ptr, unsigned int* err, unsigned long* err_addr,
-		  unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+kernel_test0_read(char* _ptr, char* end_ptr, unsigned int* err, unsigned long long* err_addr,
+		  unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
 
     unsigned int* orig_ptr = (unsigned int*) (_ptr + blockIdx.x*BLOCKSIZE);;
@@ -525,14 +525,14 @@ kernel_test0_read(char* _ptr, char* end_ptr, unsigned int* err, unsigned long* e
 
     unsigned int pattern = 1;
 
-    unsigned long mask = 4;
+    unsigned long long mask = 4;
     if (*ptr != pattern){
 	RECORD_ERR(err, ptr, pattern, *ptr);
     }
 
     while(ptr < block_end){
 
-	ptr = (unsigned int*) ( ((unsigned long)orig_ptr) | mask);
+	ptr = (unsigned int*) ( ((unsigned long long)orig_ptr) | mask);
 	if (ptr == orig_ptr){
 	    mask = mask <<1;
 	    continue;
@@ -598,35 +598,35 @@ __global__ void
 kernel_test1_write(char* _ptr, char* end_ptr, unsigned int* err)
 {
     unsigned int i;
-    unsigned long* ptr = (unsigned long*) (_ptr + blockIdx.x*BLOCKSIZE);
+    unsigned long long* ptr = (unsigned long long*) (_ptr + blockIdx.x*BLOCKSIZE);
 
-    if (ptr >= (unsigned long*) end_ptr) {
+    if (ptr >= (unsigned long long*) end_ptr) {
 	return;
     }
 
 
-    for (i = 0;i < BLOCKSIZE/sizeof(unsigned long); i++){
-	ptr[i] =(unsigned long) & ptr[i];
+    for (i = 0;i < BLOCKSIZE/sizeof(unsigned long long); i++){
+	ptr[i] =(unsigned long long) & ptr[i];
     }
 
     return;
 }
 
 __global__ void
-kernel_test1_read(char* _ptr, char* end_ptr, unsigned int* err, unsigned long* err_addr,
-		  unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+kernel_test1_read(char* _ptr, char* end_ptr, unsigned int* err, unsigned long long* err_addr,
+		  unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     unsigned int i;
-    unsigned long* ptr = (unsigned long*) (_ptr + blockIdx.x*BLOCKSIZE);
+    unsigned long long* ptr = (unsigned long long*) (_ptr + blockIdx.x*BLOCKSIZE);
 
-    if (ptr >= (unsigned long*) end_ptr) {
+    if (ptr >= (unsigned long long*) end_ptr) {
 	return;
     }
 
 
-    for (i = 0;i < BLOCKSIZE/sizeof(unsigned long); i++){
-	if (ptr[i] != (unsigned long)& ptr[i]){
-	    RECORD_ERR(err, &ptr[i], (unsigned long)&ptr[i], ptr[i]);
+    for (i = 0;i < BLOCKSIZE/sizeof(unsigned long long); i++){
+	if (ptr[i] != (unsigned long long)& ptr[i]){
+	    RECORD_ERR(err, &ptr[i], (unsigned long long)&ptr[i], ptr[i]);
 	}
     }
 
@@ -843,8 +843,8 @@ kernel_test5_move(char* _ptr, char* end_ptr)
 
 
 __global__ void
-kernel_test5_check(char* _ptr, char* end_ptr, unsigned int* err, unsigned long* err_addr,
-		   unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+kernel_test5_check(char* _ptr, char* end_ptr, unsigned int* err, unsigned long long* err_addr,
+		   unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     unsigned int i;
     unsigned int* ptr = (unsigned int*) (_ptr + blockIdx.x*BLOCKSIZE);
@@ -945,7 +945,7 @@ kernel_movinv32_write(char* _ptr, char* end_ptr, unsigned int pattern,
 __global__ void
 kernel_movinv32_readwrite(char* _ptr, char* end_ptr, unsigned int pattern,
 			  unsigned int lb, unsigned int sval, unsigned int offset, unsigned int * err,
-			  unsigned long* err_addr, unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+			  unsigned long long* err_addr, unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     unsigned int i;
     unsigned int* ptr = (unsigned int*) (_ptr + blockIdx.x*BLOCKSIZE);
@@ -981,7 +981,7 @@ kernel_movinv32_readwrite(char* _ptr, char* end_ptr, unsigned int pattern,
 __global__ void
 kernel_movinv32_read(char* _ptr, char* end_ptr, unsigned int pattern,
 		     unsigned int lb, unsigned int sval, unsigned int offset, unsigned int * err,
-		     unsigned long* err_addr, unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+		     unsigned long long* err_addr, unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     unsigned int i;
     unsigned int* ptr = (unsigned int*) (_ptr + blockIdx.x*BLOCKSIZE);
@@ -1107,7 +1107,7 @@ kernel_test7_write(char* _ptr, char* end_ptr, char* _start_ptr, unsigned int* er
 
 __global__ void
 kernel_test7_readwrite(char* _ptr, char* end_ptr, char* _start_ptr, unsigned int* err,
-		       unsigned long* err_addr, unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+		       unsigned long long* err_addr, unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     unsigned int i;
     unsigned int* ptr = (unsigned int*) (_ptr + blockIdx.x*BLOCKSIZE);
@@ -1129,8 +1129,8 @@ kernel_test7_readwrite(char* _ptr, char* end_ptr, char* _start_ptr, unsigned int
 }
 
 __global__ void
-kernel_test7_read(char* _ptr, char* end_ptr, char* _start_ptr, unsigned int* err, unsigned long* err_addr,
-		  unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+kernel_test7_read(char* _ptr, char* end_ptr, char* _start_ptr, unsigned int* err, unsigned long long* err_addr,
+		  unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     unsigned int i;
     unsigned int* ptr = (unsigned int*) (_ptr + blockIdx.x*BLOCKSIZE);
@@ -1249,7 +1249,7 @@ kernel_modtest_write(char* _ptr, char* end_ptr, unsigned int offset, unsigned in
 
 __global__ void
 kernel_modtest_read(char* _ptr, char* end_ptr, unsigned int offset, unsigned int p1, unsigned int* err,
-		    unsigned long* err_addr, unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+		    unsigned long long* err_addr, unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     unsigned int i;
     unsigned int* ptr = (unsigned int*) (_ptr + blockIdx.x*BLOCKSIZE);
@@ -1394,7 +1394,7 @@ test9(char* ptr, unsigned int tot_num_blocks)
  *
  */
 
-#define TYPE unsigned long
+#define TYPE unsigned long long
 __global__ void test10_kernel_write(char* ptr, int memsize, TYPE p1)
 {
     int i;
@@ -1415,7 +1415,7 @@ __global__ void test10_kernel_write(char* ptr, int memsize, TYPE p1)
 }
 
 __global__ void test10_kernel_readwrite(char* ptr, int memsize, TYPE p1, TYPE p2,  unsigned int* err,
-					unsigned long* err_addr, unsigned long* err_expect, unsigned long* err_current, unsigned long* err_second_read)
+					unsigned long long* err_addr, unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
     int i;
     int avenumber = memsize/(gridDim.x*gridDim.y);
@@ -1483,7 +1483,7 @@ void test10(char* ptr, unsigned int tot_num_blocks)
     dim3 blockDim(STRESS_BLOCKSIZE);
     checkCudaErrors(MEMTEST_API_PREFIX(EventRecord)(start, stream));
 
-    PRINTF("Test10 with pattern=0x%lx\n", p1);
+    PRINTF("Test10 with pattern=0x%llx\n", p1);
     SYNC_CUERR_KERNEL(test10_kernel_write<<<gridDim, blockDim, 0, stream>>>(ptr, tot_num_blocks*BLOCKSIZE, p1));
     for(int i =0;i < n ;i ++){
 	SYNC_CUERR_KERNEL(test10_kernel_readwrite<<<gridDim, blockDim, 0, stream>>>(ptr, tot_num_blocks*BLOCKSIZE, p1, p2,
@@ -1511,7 +1511,7 @@ void test10(char* ptr, unsigned int tot_num_blocks)
     }
     memset(host_buf, 0, tot_num_blocks* BLOCKSIZE);
     CUERR(MEMTEST_API_PREFIX(Memcpy)(host_buf, ptr, tot_num_blocks*BLOCKSIZE, MEMTEST_API_PREFIX(MemcpyDeviceToHost)));
-    for(unsigned long i=0;i < (tot_num_blocks*BLOCKSIZE)/sizeof(TYPE) ;i ++){
+    for(unsigned long long i=0;i < (tot_num_blocks*BLOCKSIZE)/sizeof(TYPE) ;i ++){
 	if (host_buf[i] != p1){
 	    PRINTF("ERROR: data not match for i=%d, expecting 0x%x, current value=0x%x\n", i, p1, host_buf[i]);
 	    free(host_buf);
@@ -1549,17 +1549,17 @@ allocate_small_mem(void)
     CUERR(MEMTEST_API_PREFIX(Malloc)((void**)&err_count, sizeof(unsigned int)));
     CUERR(MEMTEST_API_PREFIX(Memset)(err_count, 0, sizeof(unsigned int)));
 
-    CUERR(MEMTEST_API_PREFIX(Malloc)((void**)&err_addr, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT));
-    CUERR(MEMTEST_API_PREFIX(Memset)(err_addr, 0, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT));
+    CUERR(MEMTEST_API_PREFIX(Malloc)((void**)&err_addr, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
+    CUERR(MEMTEST_API_PREFIX(Memset)(err_addr, 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
 
-    CUERR(MEMTEST_API_PREFIX(Malloc)((void**)&err_expect, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT));
-    CUERR(MEMTEST_API_PREFIX(Memset)(err_expect, 0, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT));
+    CUERR(MEMTEST_API_PREFIX(Malloc)((void**)&err_expect, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
+    CUERR(MEMTEST_API_PREFIX(Memset)(err_expect, 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
 
-    CUERR(MEMTEST_API_PREFIX(Malloc)((void**)&err_current, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT));
-    CUERR(MEMTEST_API_PREFIX(Memset)(err_current, 0, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT));
+    CUERR(MEMTEST_API_PREFIX(Malloc)((void**)&err_current, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
+    CUERR(MEMTEST_API_PREFIX(Memset)(err_current, 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
 
-    CUERR(MEMTEST_API_PREFIX(Malloc)((void**)&err_second_read, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT));
-    CUERR(MEMTEST_API_PREFIX(Memset)(err_second_read, 0, sizeof(unsigned long)*MAX_ERR_RECORD_COUNT));
+    CUERR(MEMTEST_API_PREFIX(Malloc)((void**)&err_second_read, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
+    CUERR(MEMTEST_API_PREFIX(Memset)(err_second_read, 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
 }
 
 void

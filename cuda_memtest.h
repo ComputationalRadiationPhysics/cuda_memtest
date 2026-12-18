@@ -72,9 +72,6 @@
 #define ERR_BAD_STATE  -1
 #define ERR_GENERAL -999
 
-extern FILE* stdin;
-extern FILE* stdout;
-extern FILE* stderr;
 extern unsigned int monitor_temp;
 
 extern char hostname[];

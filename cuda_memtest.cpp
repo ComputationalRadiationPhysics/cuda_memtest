@@ -57,7 +57,7 @@ unsigned int monitor_temp = 0;
 unsigned int monitor_interval = 5;
 unsigned int email_notification = 0;
 unsigned int global_pattern = 0;
-unsigned long global_pattern_long = 0;
+unsigned long long global_pattern_long = 0;
 char emails[128];
 unsigned int report_interval = 1800;  //senconds
 unsigned int num_iterations = 1000;
@@ -409,13 +409,13 @@ main(int argc, char** argv)
 	    if (i+1 >= argc){
 		usage(argv);
 	    }
-	    sscanf(argv[i+1], "0x%lx", &global_pattern_long);
+	    sscanf(argv[i+1], "0x%llx", &global_pattern_long);
 	    if (global_pattern_long ==0){
 		printf("ERROR: global test pattern cannot be zero\n");
 		usage(argv);
 	    }
-	    printf("Using global test pattern: 0x%lx\n", global_pattern_long);
-	    global_pattern = (unsigned long)global_pattern_long;
+	    printf("Using global test pattern: 0x%llx\n", global_pattern_long);
+	    global_pattern = static_cast<unsigned int>(global_pattern_long);
 	    i++;
 	    continue;
 	}
