@@ -1,0 +1,109 @@
+name: CI Build and Test
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('ref-{0}', github.ref) }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          # GCC: OpenCL-only builds
+          - { compiler: gcc, version: "12", cuda: "no", container: "ubuntu:24.04" }
+          - { compiler: gcc, version: "13", cuda: "no", container: "ubuntu:24.04" }
+          - { compiler: gcc, version: "14", cuda: "no", container: "ubuntu:24.04" }
+          # NVCC CUDA builds
+          - { compiler: nvcc, version: "", cuda: "12.5", container: "nvidia/cuda:12.5.1-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "12.6", container: "nvidia/cuda:12.6.3-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "12.8", container: "nvidia/cuda:12.8.1-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "12.9", container: "nvidia/cuda:12.9.1-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "13.0", container: "nvidia/cuda:13.0.0-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "13.1", container: "nvidia/cuda:13.1.0-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "13.2", container: "nvidia/cuda:13.2.0-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "13.3", container: "nvidia/cuda:13.3.0-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "13.4", container: "nvidia/cuda:13.4.1-devel-ubuntu24.04" }
+          # Clang as CUDA compiler
+          - { compiler: clang, version: "20", cuda: "12.8", container: "nvidia/cuda:12.8.1-devel-ubuntu24.04" }
+          - { compiler: clang, version: "21", cuda: "12.8", container: "nvidia/cuda:12.8.1-devel-ubuntu24.04" }
+
+    container:
+      image: ${{ matrix.config.container }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install base dependencies
+        run: |
+          apt-get update
+          apt-get install -y build-essential ninja-build git pkg-config curl wget ca-certificates gnupg
+
+      - name: Install CMake
+        run: |
+          CMAKE_VERSION=3.28.3
+          curl -fsSL "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz" | tar xz -C /opt
+          echo "/opt/cmake-${CMAKE_VERSION}-linux-x86_64/bin" >> "$GITHUB_PATH"
+
+      - name: Install OpenCL
+        if: matrix.config.compiler == 'gcc'
+        run: apt-get install -y ocl-icd-opencl-dev
+
+      - name: Install GCC
+        if: matrix.config.compiler == 'gcc'
+        run: |
+          GCC_VERSION=${{ matrix.config.version }}
+          apt-get install -y gcc-${GCC_VERSION} g++-${GCC_VERSION}
+
+      - name: Install Clang
+        if: matrix.config.compiler == 'clang' && matrix.config.cuda != 'no'
+        run: |
+          CLANG_VERSION=${{ matrix.config.version }}
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm-snapshot.gpg
+          echo "deb [signed-by=/usr/share/keyrings/llvm-snapshot.gpg] http://apt.llvm.org/noble/ llvm-toolchain-noble-${CLANG_VERSION} main" > /etc/apt/sources.list.d/llvm.list
+          apt-get update
+          apt-get install -y clang-${CLANG_VERSION} lld-${CLANG_VERSION}
+
+      - name: Configure CMake
+        run: |
+          CMAKE_FLAGS="-DCMAKE_BUILD_TYPE=Release"
+
+          if [ "${{ matrix.config.compiler }}" = "gcc" ]; then
+            export CC=gcc-${{ matrix.config.version }}
+            export CXX=g++-${{ matrix.config.version }}
+            CMAKE_FLAGS="${CMAKE_FLAGS} -DCUDA_MEMTEST_BACKEND=none -DCUDA_MEMTEST_ENABLE_OPENCL=ON"
+          elif [ "${{ matrix.config.compiler }}" = "nvcc" ]; then
+            CMAKE_FLAGS="${CMAKE_FLAGS} -DCUDA_MEMTEST_BACKEND=cuda -DCMAKE_CUDA_ARCHITECTURES=80 -DCUDA_MEMTEST_ENABLE_OPENCL=OFF"
+          elif [ "${{ matrix.config.compiler }}" = "clang" ] && [ "${{ matrix.config.cuda }}" != "no" ]; then
+            export CC=clang-${{ matrix.config.version }}
+            export CXX=clang++-${{ matrix.config.version }}
+            CMAKE_FLAGS="${CMAKE_FLAGS} -DCUDA_MEMTEST_BACKEND=cuda -DCMAKE_CUDA_COMPILER=${CXX} -DCMAKE_CUDA_HOST_COMPILER=${CXX} -DCMAKE_CUDA_ARCHITECTURES=80 -DCUDA_MEMTEST_ENABLE_OPENCL=OFF"
+          fi
+
+          cmake -S . -B build -G Ninja ${CMAKE_FLAGS}
+
+      - name: Build
+        run: cmake --build build -j
+
+  ci-jobmatrix:
+    name: ci-jobmatrix
+    runs-on: ubuntu-latest
+    needs: [ci]
+    if: always()
+    steps:
+      - name: Check matrix result
+        run: |
+          if [ "${{ needs.ci.result }}" != "success" ]; then
+            echo "Matrix CI failed: ${{ needs.ci.result }}"
+            exit 1
+          fi
