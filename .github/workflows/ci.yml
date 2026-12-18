@@ -133,6 +133,7 @@ jobs:
             Write-Error "cuda_memtest.exe --help did not print usage"
             exit 1
           }
+          exit 0
 
   ci-jobmatrix:
     name: ci-jobmatrix
