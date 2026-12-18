@@ -1395,54 +1395,30 @@ test9(char* ptr, unsigned int tot_num_blocks)
  */
 
 #define TYPE unsigned long long
-__global__ void test10_kernel_write(char* ptr, int memsize, TYPE p1)
+__global__ void test10_kernel_write(char* ptr, size_t memsize, TYPE p1)
 {
-    int i;
-    int avenumber = memsize/(gridDim.x*gridDim.y);
-    TYPE* mybuf = (TYPE*)(ptr + blockIdx.x* avenumber);
-    int n = avenumber/(blockDim.x*sizeof(TYPE));
-
-    for(i=0;i < n;i++){
-        int index = i*blockDim.x + threadIdx.x;
-        mybuf[index]= p1;
-    }
-    int index = n*blockDim.x + threadIdx.x;
-    if (index*sizeof(TYPE) < avenumber){
-        mybuf[index] = p1;
-    }
-
-    return;
+    TYPE* buf = reinterpret_cast<TYPE*>(ptr);
+    const size_t words = memsize / sizeof(TYPE);
+    const size_t first = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    const size_t stride = size_t(gridDim.x) * blockDim.x;
+    for (size_t i = first; i < words; i += stride)
+        buf[i] = p1;
 }
 
-__global__ void test10_kernel_readwrite(char* ptr, int memsize, TYPE p1, TYPE p2,  unsigned int* err,
-					unsigned long long* err_addr, unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
+__global__ void test10_kernel_readwrite(char* ptr, size_t memsize, TYPE p1, TYPE p2, unsigned int* err,
+                                        unsigned long long* err_addr, unsigned long long* err_expect, unsigned long long* err_current, unsigned long long* err_second_read)
 {
-    int i;
-    int avenumber = memsize/(gridDim.x*gridDim.y);
-    TYPE* mybuf = (TYPE*)(ptr + blockIdx.x* avenumber);
-    int n = avenumber/(blockDim.x*sizeof(TYPE));
-    TYPE localp;
-
-    for(i=0;i < n;i++){
-        int index = i*blockDim.x + threadIdx.x;
-        localp = mybuf[index];
-        if (localp != p1){
-	    RECORD_ERR(err, &mybuf[index], p1, localp);
-	}
-	mybuf[index] = p2;
+    TYPE* buf = reinterpret_cast<TYPE*>(ptr);
+    const size_t words = memsize / sizeof(TYPE);
+    const size_t first = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+    const size_t stride = size_t(gridDim.x) * blockDim.x;
+    for (size_t i = first; i < words; i += stride) {
+        TYPE current = buf[i];
+        if (current != p1)
+            RECORD_ERR(err, &buf[i], p1, current);
+        buf[i] = p2;
     }
-    int index = n*blockDim.x + threadIdx.x;
-    if (index*sizeof(TYPE) < avenumber){
-	localp = mybuf[index];
-	if (localp!= p1){
-	    RECORD_ERR(err, &mybuf[index], p1, localp);
-	}
-	mybuf[index] = p2;
-    }
-
-    return;
 }
-
 
 ////////////////////////////////////////////////////////////////////////////////
 // These are CUDA Helper functions
@@ -1484,9 +1460,9 @@ void test10(char* ptr, unsigned int tot_num_blocks)
     checkCudaErrors(MEMTEST_API_PREFIX(EventRecord)(start, stream));
 
     PRINTF("Test10 with pattern=0x%llx\n", p1);
-    SYNC_CUERR_KERNEL(test10_kernel_write<<<gridDim, blockDim, 0, stream>>>(ptr, tot_num_blocks*BLOCKSIZE, p1));
+    SYNC_CUERR_KERNEL(test10_kernel_write<<<gridDim, blockDim, 0, stream>>>(ptr, size_t(tot_num_blocks)*BLOCKSIZE, p1));
     for(int i =0;i < n ;i ++){
-	SYNC_CUERR_KERNEL(test10_kernel_readwrite<<<gridDim, blockDim, 0, stream>>>(ptr, tot_num_blocks*BLOCKSIZE, p1, p2,
+	SYNC_CUERR_KERNEL(test10_kernel_readwrite<<<gridDim, blockDim, 0, stream>>>(ptr, size_t(tot_num_blocks)*BLOCKSIZE, p1, p2,
 								  err_count, err_addr, err_expect, err_current, err_second_read));
 	p1 = ~p1;
 	p2 = ~p2;
@@ -1496,7 +1472,7 @@ void test10(char* ptr, unsigned int tot_num_blocks)
     CUERR(MEMTEST_API_PREFIX(EventSynchronize)(stop));
     error_checking("test10[Memory stress test]",  0);
     CUERR(MEMTEST_API_PREFIX(EventElapsedTime)(&elapsedtime, start, stop));
-    DEBUG_PRINTF("test10: elapsedtime=%f, bandwidth=%f GB/s\n", elapsedtime, (2*n+1)*tot_num_blocks/elapsedtime);
+    DEBUG_PRINTF("test10: elapsedtime=%f, bandwidth=%f GB/s\n", elapsedtime, (2.0*n+1)*double(tot_num_blocks)*BLOCKSIZE/(elapsedtime*1.0e6));
 
    CUERR(MEMTEST_API_PREFIX(EventDestroy)(start));
    CUERR(MEMTEST_API_PREFIX(EventDestroy)(stop));
