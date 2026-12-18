@@ -63,27 +63,24 @@ DEALINGS WITH THE SOFTWARE.
 
 Inside the source directory, run:
 ```bash
-mkdir build
-cd build
-# build for NVIDIA architecture sm_35
-cmake -DCMAKE_CUDA_ARCHITECTURES=35 .. 
-make
+cmake -S . -B build -DCMAKE_CUDA_ARCHITECTURES=80
+cmake --build build -j
 ```
+Use the compute capability of the target GPU for `CMAKE_CUDA_ARCHITECTURES` (for example `70`
+for V100, `75` for RTX 2080 Ti, `80` for A30/A100, or `native` with CMake 3.24 and newer).
+You can find the architecture for your NVIDIA GPU on [this site](https://developer.nvidia.com/cuda-gpus).
+
+The OpenCL version is optional. When OpenCL is found, `ocl_memtest` is built as well; pass
+`-DCUDA_MEMTEST_ENABLE_OPENCL=OFF` to skip it. To build only the OpenCL binary without a
+CUDA or HIP toolchain, configure with `-DCUDA_MEMTEST_BACKEND=none`.
 
 ### Compile for HIP
 
 Inside the source directory, run:
 ```bash
-mkdir build
-cd build
-# build for NVIDIA architecture MI2XX
-cmake -DCUDA_MEMTEST_BACKEND=hip -DGPU_TARGETS=gfx90a ..
-make
+cmake -S . -B build -DCUDA_MEMTEST_BACKEND=hip -DGPU_TARGETS=gfx90a
+cmake --build build -j
 ```
-
-Note: 
-  - In CMake, `..` is the path to the source directory.
-  - You can find the architecture for your NVIDIA GPU on [this site](https://developer.nvidia.com/cuda-gpus).
 
 We also provide the package `cuda-memtest` in the [Spack package manager](https://spack.io) .
 
