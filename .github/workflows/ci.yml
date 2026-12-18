@@ -5,6 +5,10 @@ on:
     branches: [dev]
   pull_request:
     branches: [dev]
+  schedule:
+    # Nightly: broader architecture coverage (extended matrix)
+    - cron: '19 4 * * *'
+  workflow_dispatch:
 
 concurrency:
   group: >-
@@ -125,6 +129,73 @@ jobs:
       - name: Build
         run: cmake --build build -j
 
+  # Representative GPU architecture coverage (compiler/arch compatibility, no GPU runtime).
+  # Core arches (extended: false) run on every event; extended arches run only on
+  # push/schedule/workflow_dispatch so PR CI stays cheap.
+  # Note: matrix context is not available in job-level if; the skip is applied per-step.
+  arch:
+    name: arch (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # CUDA 12 retains Volta; CUDA 13 does not compile sm_70.
+          - name: volta-turing
+            image: nvidia/cuda:12.8.1-devel-ubuntu24.04
+            backend: cuda
+            arch: "70;75"
+            extended: false
+          - name: ampere-ada
+            image: nvidia/cuda:12.8.1-devel-ubuntu24.04
+            backend: cuda
+            arch: "80;86;89"
+            extended: true
+          - name: hopper-blackwell
+            image: nvidia/cuda:13.0.0-devel-ubuntu24.04
+            backend: cuda
+            arch: "90;100;120"
+            extended: false
+          - name: cdna2-cdna3
+            image: rocm/dev-ubuntu-22.04:6.1.2-complete
+            backend: hip
+            arch: "gfx90a;gfx942"
+            extended: false
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Checkout code
+        # Skip extended matrix entries on pull requests
+        if: github.event_name != 'pull_request' || matrix.extended == false
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Compile representative architectures
+        # Skip extended matrix entries on pull requests
+        if: github.event_name != 'pull_request' || matrix.extended == false
+        env:
+          ARCH: ${{ matrix.arch }}
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          apt-get update
+          apt-get install -y cmake ninja-build build-essential
+          if [ "$BACKEND" = "cuda" ]; then
+            cmake -S . -B build -G Ninja \
+              -DCUDA_MEMTEST_BACKEND=cuda \
+              -DCUDA_MEMTEST_ENABLE_OPENCL=OFF \
+              -DCMAKE_CUDA_ARCHITECTURES="$ARCH"
+          else
+            apt-get install -y g++
+            cmake -S . -B build -G Ninja \
+              -DCUDA_MEMTEST_BACKEND=hip \
+              -DCUDA_MEMTEST_ENABLE_OPENCL=OFF \
+              -DCMAKE_HIP_ARCHITECTURES="$ARCH" \
+              -DCMAKE_PREFIX_PATH=/opt/rocm
+          fi
+          cmake --build build
+
   windows:
     name: Windows MSVC CUDA build
     runs-on: windows-2022
@@ -167,10 +238,12 @@ jobs:
 
   # Single stable required check for branch protection: covers every matrix entry
   # (including future matrix additions) plus the Windows job.
+  # Architecture jobs are best-effort on PRs (extended steps skipped); required only for
+  # non-PR events so branch protection stays predictable.
   ci-jobmatrix:
     name: ci-jobmatrix
     runs-on: ubuntu-latest
-    needs: [ci, windows]
+    needs: [ci, windows, arch]
     if: always()
     steps:
       - name: Check matrix result
@@ -182,4 +255,18 @@ jobs:
           if [ "${{ needs.windows.result }}" != "success" ]; then
             echo "Windows CI failed: ${{ needs.windows.result }}"
             exit 1
+          fi
+          # On pull_request, extended steps are skipped so the job still succeeds;
+          # accept success (or skipped if the whole job were skipped).
+          # On push/schedule/workflow_dispatch, require arch success.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            if [ "${{ needs.arch.result }}" != "success" ] && [ "${{ needs.arch.result }}" != "skipped" ]; then
+              echo "Arch CI failed on PR: ${{ needs.arch.result }}"
+              exit 1
+            fi
+          else
+            if [ "${{ needs.arch.result }}" != "success" ]; then
+              echo "Arch CI failed: ${{ needs.arch.result }}"
+              exit 1
+            fi
           fi
