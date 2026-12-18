@@ -127,7 +127,9 @@ jobs:
         shell: pwsh
         run: |
           $output = & .\build\Release\cuda_memtest.exe --help 2>&1 | Out-String
+          Write-Host $output
           if ($output -notmatch "Usage:") {
+            Write-Host "LASTEXITCODE=$LASTEXITCODE"
             Write-Error "cuda_memtest.exe --help did not print usage"
             exit 1
           }

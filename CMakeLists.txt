@@ -168,8 +168,7 @@ if(NOT CUDA_MEMTEST_BACKEND STREQUAL "none")
             CUDA_EXTENSIONS OFF)
 
         target_link_libraries(cuda_memtest PRIVATE
-            CUDA::cudart
-            CUDA::cuda_driver)
+            CUDA::cudart)
 
         if(CUDA_MEMTEST_ENABLE_NVML AND TARGET CUDA::nvml)
             message(STATUS "NVML found")
