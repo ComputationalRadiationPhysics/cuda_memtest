@@ -4,10 +4,15 @@
 #        ./sanity_check.sh 1   // check GPU 1
 #        ./sanity_check.sh     // check All GPUs in the system
 
-if [[ $# -eq 1 ]]; then
-    args="--device $1"
+set -euo pipefail
+args=()
+if (( $# > 1 )) || { (( $# == 1 )) && [[ ! $1 =~ ^[0-9]+$ ]]; }; then
+    printf 'Usage: %s [device ordinal]\n' "$0" >&2
+    exit 2
+fi
+if (( $# == 1 )); then
+    args=(--device "$1")
 fi
 
 workdir=$(dirname -- "$0")
-"$workdir"/cuda_memtest --stress --num_passes 1 --num_iterations 100 $args
-exit $?
+exec -- "$workdir/cuda_memtest" --stress --num_passes 1 --num_iterations 100 "${args[@]}"
