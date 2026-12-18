@@ -20,22 +20,32 @@ jobs:
       matrix:
         config:
           # GCC: OpenCL-only builds
-          - { compiler: gcc, version: "12", cuda: "no", container: "ubuntu:24.04" }
-          - { compiler: gcc, version: "13", cuda: "no", container: "ubuntu:24.04" }
-          - { compiler: gcc, version: "14", cuda: "no", container: "ubuntu:24.04" }
+          - { compiler: gcc, version: "12", cuda: "no", hip: "no", container: "ubuntu:24.04" }
+          - { compiler: gcc, version: "13", cuda: "no", hip: "no", container: "ubuntu:24.04" }
+          - { compiler: gcc, version: "14", cuda: "no", hip: "no", container: "ubuntu:24.04" }
           # NVCC CUDA builds
-          - { compiler: nvcc, version: "", cuda: "12.5", container: "nvidia/cuda:12.5.1-devel-ubuntu24.04" }
-          - { compiler: nvcc, version: "", cuda: "12.6", container: "nvidia/cuda:12.6.3-devel-ubuntu24.04" }
-          - { compiler: nvcc, version: "", cuda: "12.8", container: "nvidia/cuda:12.8.1-devel-ubuntu24.04" }
-          - { compiler: nvcc, version: "", cuda: "12.9", container: "nvidia/cuda:12.9.1-devel-ubuntu24.04" }
-          - { compiler: nvcc, version: "", cuda: "13.0", container: "nvidia/cuda:13.0.0-devel-ubuntu24.04" }
-          - { compiler: nvcc, version: "", cuda: "13.1", container: "nvidia/cuda:13.1.0-devel-ubuntu24.04" }
-          - { compiler: nvcc, version: "", cuda: "13.2", container: "nvidia/cuda:13.2.0-devel-ubuntu24.04" }
-          - { compiler: nvcc, version: "", cuda: "13.3", container: "nvidia/cuda:13.3.0-devel-ubuntu24.04" }
-          - { compiler: nvcc, version: "", cuda: "13.4", container: "nvidia/cuda:13.4.1-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "12.5", hip: "no", container: "nvidia/cuda:12.5.1-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "12.6", hip: "no", container: "nvidia/cuda:12.6.3-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "12.8", hip: "no", container: "nvidia/cuda:12.8.1-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "12.9", hip: "no", container: "nvidia/cuda:12.9.1-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "13.0", hip: "no", container: "nvidia/cuda:13.0.0-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "13.1", hip: "no", container: "nvidia/cuda:13.1.0-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "13.2", hip: "no", container: "nvidia/cuda:13.2.0-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "13.3", hip: "no", container: "nvidia/cuda:13.3.0-devel-ubuntu24.04" }
+          - { compiler: nvcc, version: "", cuda: "13.4", hip: "no", container: "nvidia/cuda:13.4.1-devel-ubuntu24.04" }
           # Clang as CUDA compiler
-          - { compiler: clang, version: "20", cuda: "12.8", container: "nvidia/cuda:12.8.1-devel-ubuntu24.04" }
-          - { compiler: clang, version: "21", cuda: "12.8", container: "nvidia/cuda:12.8.1-devel-ubuntu24.04" }
+          - { compiler: clang, version: "20", cuda: "12.8", hip: "no", container: "nvidia/cuda:12.8.1-devel-ubuntu24.04" }
+          - { compiler: clang, version: "21", cuda: "12.8", hip: "no", container: "nvidia/cuda:12.8.1-devel-ubuntu24.04" }
+          # Clang with ROCm HIP
+          - { compiler: clang, version: "17", cuda: "no", hip: "6.1.2", container: "rocm/dev-ubuntu-22.04:6.1.2-complete" }
+          - { compiler: clang, version: "18", cuda: "no", hip: "6.2.4", container: "rocm/dev-ubuntu-24.04:6.2.4" }
+          - { compiler: clang, version: "18", cuda: "no", hip: "6.3.4", container: "rocm/dev-ubuntu-24.04:6.3.4" }
+          - { compiler: clang, version: "19", cuda: "no", hip: "6.4.2", container: "rocm/dev-ubuntu-24.04:6.4.2" }
+          - { compiler: clang, version: "20", cuda: "no", hip: "7.0", container: "rocm/dev-ubuntu-24.04:7.0" }
+          - { compiler: clang, version: "20", cuda: "no", hip: "7.1", container: "rocm/dev-ubuntu-24.04:7.1" }
+          - { compiler: clang, version: "22", cuda: "no", hip: "7.2", container: "rocm/dev-ubuntu-24.04:7.2" }
+          - { compiler: clang, version: "23", cuda: "no", hip: "7.14", container: "rocm/dev-ubuntu-24.04:7.14.1-full" }
+          - { compiler: clang, version: "23", cuda: "no", hip: "10.0", container: "rocm/dev-ubuntu-24.04:10.0.0-full" }
 
     container:
       image: ${{ matrix.config.container }}
@@ -88,6 +98,16 @@ jobs:
             export CC=clang-${{ matrix.config.version }}
             export CXX=clang++-${{ matrix.config.version }}
             CMAKE_FLAGS="${CMAKE_FLAGS} -DCUDA_MEMTEST_BACKEND=cuda -DCMAKE_CUDA_COMPILER=${CXX} -DCMAKE_CUDA_HOST_COMPILER=${CXX} -DCMAKE_CUDA_ARCHITECTURES=80 -DCUDA_MEMTEST_ENABLE_OPENCL=OFF"
+          elif [ "${{ matrix.config.compiler }}" = "clang" ] && [ "${{ matrix.config.hip }}" != "no" ]; then
+            export ROCM_PATH=/opt/rocm
+            export CMAKE_PREFIX_PATH="${ROCM_PATH}${CMAKE_PREFIX_PATH:+:${CMAKE_PREFIX_PATH}}"
+            export HIP_PLATFORM=amd
+            export HIP_DEVICE_LIB_PATH="${ROCM_PATH}/amdgcn/bitcode"
+            export HSA_PATH="${ROCM_PATH}"
+            export PATH="${ROCM_PATH}/bin:${ROCM_PATH}/llvm/bin:${PATH}"
+            export CC=clang
+            export CXX=clang++
+            CMAKE_FLAGS="${CMAKE_FLAGS} -DCUDA_MEMTEST_BACKEND=hip -DCMAKE_CXX_COMPILER=${CXX} -DCMAKE_HIP_ARCHITECTURES=gfx90a -DAMDGPU_TARGETS=gfx90a -DCUDA_MEMTEST_ENABLE_OPENCL=OFF"
           fi
 
           cmake -S . -B build -G Ninja ${CMAKE_FLAGS}
@@ -135,6 +155,8 @@ jobs:
           }
           exit 0
 
+  # Single stable required check for branch protection: covers every matrix entry
+  # (including future matrix additions) plus the Windows job.
   ci-jobmatrix:
     name: ci-jobmatrix
     runs-on: ubuntu-latest
