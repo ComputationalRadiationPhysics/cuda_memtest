@@ -579,4 +579,3 @@ main(int argc, char** argv)
 
     return memory_errors_detected.load(std::memory_order_relaxed) ? 1 : 0;
 }
-

@@ -24,7 +24,7 @@ kernel_modtest_write(__global char* ptr, unsigned long memsize,
   int idx = get_global_id(0);
   unsigned long n = memsize/sizeof(TYPE);
   int total_num_threads = get_global_size(0);
-  
+
   for(i=idx;i < n; i+= total_num_threads){
     if ( (i+MOD_SZ-offset)%MOD_SZ == 0){
       buf[i] = p1;
@@ -32,9 +32,9 @@ kernel_modtest_write(__global char* ptr, unsigned long memsize,
       buf[i] = p2;
     }
   }
-  
+
   return;
-    
+
 }
 
 __kernel void
@@ -51,7 +51,7 @@ kernel_modtest_read(__global char* ptr, unsigned long memsize,
   int idx = get_global_id(0);
   unsigned long n = memsize/sizeof(TYPE);
   int total_num_threads = get_global_size(0);
-  
+
   TYPE localp;
   for(i=idx;i < n; i+= total_num_threads){
     localp = buf[i];
@@ -68,7 +68,7 @@ kernel_modtest_read(__global char* ptr, unsigned long memsize,
 
   return;
 
-  
+
 }
 
 __kernel void
@@ -79,13 +79,13 @@ kernel_write(__global char* ptr, unsigned long memsize, TYPE p1)
   int idx = get_global_id(0);
   unsigned long n = memsize/sizeof(TYPE);
   int total_num_threads = get_global_size(0);
-  
+
   for(i=idx;i < n; i+= total_num_threads){
     buf[i] = p1;
   }
 
   return;
-  
+
 }
 
 
@@ -97,25 +97,25 @@ kernel_readwrite(__global char* ptr, unsigned long memsize, TYPE p1, TYPE p2,
 		 __global unsigned long* err_current,
 		 __global unsigned long* err_second_read)
 {
-  
+
   int i;
   __global TYPE* buf = (__global TYPE*) ptr;
   int idx = get_global_id(0);
   unsigned long n =  memsize/sizeof(TYPE);
   int total_num_threads = get_global_size(0);
   TYPE localp;
-  
+
   for(i=idx;i < n;i += total_num_threads){
-    
+
     localp = buf[i];
-    
+
     if (localp != p1){
       RECORD_ERR(err_count, &buf[i], p1, localp);
     }
-    
+
     buf[i] = p2;
   }
-  
+
 
 }
 
@@ -128,21 +128,21 @@ kernel_read(__global char* ptr, unsigned long memsize, TYPE p1,
 	    __global unsigned long* err_current,
 	    __global unsigned long* err_second_read)
 {
-  
+
   int i;
   __global TYPE* buf = (__global TYPE*) ptr;
   int idx = get_global_id(0);
   unsigned long n =  memsize/sizeof(TYPE);
   int total_num_threads = get_global_size(0);
   TYPE localp;
-  
+
   for(i=idx;i < n;i += total_num_threads){
     localp = buf[i];
     if (localp != p1){
       RECORD_ERR(err_count, &buf[i], p1, localp);
     }
   }
-  
+
 
 }
 
@@ -155,16 +155,16 @@ kernel7_write(__global char* ptr, unsigned long memsize)
   unsigned long n = memsize/sizeof(TYPE);
   int total_num_threads = get_global_size(0);
   int rand_data_num =BLOCKSIZE/sizeof(TYPE);
-  
+
   for(i=idx;i < n; i+= total_num_threads){
     if (i < rand_data_num){
       continue;
     }
     buf[i] = buf[i%rand_data_num];
   }
-  
+
   return;
-  
+
 }
 
 __kernel void
@@ -175,7 +175,7 @@ kernel7_readwrite(__global char* ptr, unsigned long memsize,
 		 __global unsigned long* err_current,
 		 __global unsigned long* err_second_read)
 {
-  
+
   int i;
   __global TYPE* buf = (__global TYPE*) ptr;
   int idx = get_global_id(0);
@@ -183,7 +183,7 @@ kernel7_readwrite(__global char* ptr, unsigned long memsize,
   int total_num_threads = get_global_size(0);
   TYPE localp, expected;
   int rand_data_num =BLOCKSIZE/sizeof(TYPE);
-  
+
   for(i=idx;i < n;i += total_num_threads){
     if (i < rand_data_num){
       continue;
@@ -193,10 +193,10 @@ kernel7_readwrite(__global char* ptr, unsigned long memsize,
     if (localp != expected){
       RECORD_ERR(err_count, &buf[i], expected, localp);
     }
-    
+
     buf[i] = ~expected;
   }
-  
+
 }
 
 
@@ -209,7 +209,7 @@ kernel7_read(__global char* ptr, unsigned long memsize,
 	     __global unsigned long* err_current,
 	     __global unsigned long* err_second_read)
 {
-  
+
   int i;
   __global TYPE* buf = (__global TYPE*) ptr;
   int idx = get_global_id(0);
@@ -217,7 +217,7 @@ kernel7_read(__global char* ptr, unsigned long memsize,
   int total_num_threads = get_global_size(0);
   TYPE localp, expected;
   int rand_data_num =BLOCKSIZE/sizeof(TYPE);
-  
+
   for(i=idx;i < n;i += total_num_threads){
     if (i < rand_data_num){
       continue;
@@ -227,9 +227,9 @@ kernel7_read(__global char* ptr, unsigned long memsize,
     if (localp != expected){
       RECORD_ERR(err_count, &buf[i], expected, localp);
     }
-    
+
   }
-  
+
 }
 
 
@@ -256,13 +256,13 @@ kernel_movinv32_write(__global char* ptr, unsigned long memsize, unsigned int pa
       pat |= sval;
     }
   }
-  
+
   for(i=idx;i < n; i+= total_num_threads){
     buf[i] = pat;
   }
-  
+
   return;
-  
+
 }
 
 
@@ -295,7 +295,7 @@ kernel_movinv32_readwrite(__global char* ptr, unsigned long memsize, unsigned in
       pat |= sval;
     }
   }
-  
+
   for(i=idx;i < n; i+= total_num_threads){
     unsigned int localp = buf[i];
     if (localp != pat){
@@ -303,9 +303,9 @@ kernel_movinv32_readwrite(__global char* ptr, unsigned long memsize, unsigned in
     }
     buf[i] = ~pat;
   }
-  
+
   return;
-  
+
 }
 
 
@@ -338,16 +338,16 @@ kernel_movinv32_read(__global char* ptr, unsigned long memsize, unsigned int pat
       pat |= sval;
     }
   }
-  
+
   for(i=idx;i < n; i+= total_num_threads){
     unsigned int localp = buf[i];
     if (localp != ~pat){
       RECORD_ERR(err_count, &buf[i], ~pat, localp);
     }
   }
-  
+
   return;
-  
+
 }
 
 
@@ -384,9 +384,9 @@ kernel5_init(__global char* ptr, unsigned long memsize)
     buf[i*16 + 14] = p2;
     buf[i*16 + 15] = p2;
   }
-  
+
   return;
-  
+
 }
 
 
@@ -405,19 +405,19 @@ kernel5_move(__global char* ptr, unsigned long memsize)
     for(j=0;j < half_count;j++){
       mybuf_mid[j]=mybuf[j];
     }
-    
+
     for(j=0;j < half_count -8; j++){
       mybuf[j+8] = mybuf_mid[j];
     }
-    
+
     for(j=0;j < 8;j++){
       mybuf[j] = mybuf_mid[half_count - 8+j];
     }
-    
+
   }
 
   return;
-  
+
 }
 
 
@@ -434,15 +434,15 @@ kernel5_check(__global char* ptr, unsigned long memsize,
   int idx = get_global_id(0);
   unsigned long n = memsize/(2*sizeof(unsigned int));
   int total_num_threads = get_global_size(0);
-  
+
   for(i=idx;i < n; i+= total_num_threads){
     if (buf[2*i] != buf[2*i+1]){
       RECORD_ERR(err_count, &buf[2*i], buf[2*i+1], buf[2*i]);
     }
   }
-  
+
   return;
-  
+
 }
 
 
@@ -454,13 +454,13 @@ kernel1_write(__global char* ptr, unsigned long memsize)
   int idx = get_global_id(0);
   unsigned long n = memsize/sizeof(unsigned long);
   int total_num_threads = get_global_size(0);
-  
+
   for(i=idx;i < n; i+= total_num_threads){
     buf[i] = (unsigned long)(buf+i);
   }
-  
+
   return;
-    
+
 }
 
 __kernel void
@@ -476,15 +476,15 @@ kernel1_read(__global char* ptr, unsigned long memsize,
   int idx = get_global_id(0);
   unsigned long n = memsize/sizeof(unsigned long);
   int total_num_threads = get_global_size(0);
-  
+
   for(i=idx;i < n; i+= total_num_threads){
     if( buf[i] != (unsigned long)(buf+i)){
       RECORD_ERR(err_count, &buf[i], (buf+i), buf[i]);
     }
   }
-  
+
   return;
-    
+
 }
 
 /*FIXME:
@@ -498,10 +498,10 @@ kernel0_global_write(__global char* ptr, unsigned long memsize)
 {
   __global unsigned int* p = (__global unsigned int*)ptr;
   __global unsigned int* end_p = (__global unsigned int*)(ptr + memsize);
-  
+
   unsigned int pattern = 1;
   unsigned int mask = 4;
-  
+
   *p = pattern;
   pattern = (pattern << 1);
 
@@ -515,11 +515,11 @@ kernel0_global_write(__global char* ptr, unsigned long memsize)
       }
       continue;
     }
-    
+
     if (myp >= end_p){
       break;
     }
-    
+
     *myp = pattern;
     pattern = pattern <<1;
     mask = (mask << 1);
@@ -544,15 +544,15 @@ kernel0_global_read(__global char* ptr, unsigned long memsize,
 
    __global unsigned int* p = (__global unsigned int*)ptr;
   __global unsigned int* end_p = (__global unsigned int*)(ptr + memsize);
-  
+
   unsigned int pattern = 1;
   unsigned int mask = 4;
-  
+
   if ( *p != ((unsigned int)pattern)){
     RECORD_ERR(err_count, p, pattern, *p);
   }
   pattern = (pattern << 1);
-  
+
   while(p< end_p){
     p = (__global unsigned int*)( ((unsigned int)ptr)|mask);
 
@@ -563,7 +563,7 @@ kernel0_global_read(__global char* ptr, unsigned long memsize,
       }
       continue;
     }
-    
+
     if (p >= end_p){
       break;
     }
@@ -592,7 +592,7 @@ kernel0_local_write(__global char* ptr, unsigned long memsize)
   int idx = get_global_id(0);
   unsigned long n = memsize/BLOCKSIZE;
   int total_num_threads = get_global_size(0);
-  
+
 
   for(i=idx; i < n; i+= total_num_threads){
     __global unsigned long * start_p = (__global unsigned long*)(ptr + i*BLOCKSIZE);
@@ -600,12 +600,12 @@ kernel0_local_write(__global char* ptr, unsigned long memsize)
     __global unsigned long * p = start_p;
     unsigned int pattern = 1;
     unsigned int mask = 8;
-      
+
     *p = pattern;
     pattern = (pattern << 1);
     while(p< end_p){
       p = (__global unsigned long*)( ((unsigned long)start_p)|mask);
-      
+
       if(p == start_p){
 	mask = (mask << 1);
 	if (mask == 0){
@@ -613,11 +613,11 @@ kernel0_local_write(__global char* ptr, unsigned long memsize)
 	}
 	continue;
       }
-      
+
       if (p >= end_p){
 	break;
       }
-      
+
       *p = pattern;
       pattern = pattern <<1;
       mask = (mask << 1);
@@ -642,7 +642,7 @@ kernel0_local_read(__global char* ptr, unsigned long memsize,
   int idx = get_global_id(0);
   unsigned long n = memsize/BLOCKSIZE;
   int total_num_threads = get_global_size(0);
-  
+
 
   for(i=idx; i < n; i+= total_num_threads){
     __global unsigned long * start_p = (__global unsigned long*)(ptr + i*BLOCKSIZE);
@@ -650,15 +650,15 @@ kernel0_local_read(__global char* ptr, unsigned long memsize,
     __global unsigned long * p = start_p;
     unsigned int pattern = 1;
     unsigned int mask = 8;
-      
+
     if (*p != pattern){
       RECORD_ERR(err_count, p, pattern, *p);
     }
-    
+
     pattern = (pattern << 1);
     while(p< end_p){
       p = (__global unsigned long*)( ((unsigned long)start_p)|mask);
-      
+
       if(p == start_p){
 	mask = (mask << 1);
 	if (mask == 0){
@@ -666,11 +666,11 @@ kernel0_local_read(__global char* ptr, unsigned long memsize,
 	}
 	continue;
       }
-      
+
       if (p >= end_p){
 	break;
       }
-      
+
       if (*p != pattern){
 	RECORD_ERR(err_count, p, pattern, *p);
       }
