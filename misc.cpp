@@ -14,11 +14,22 @@ int get_temperature(unsigned int device)
     return device < MAX_NUM_GPUS ? gpu_temp[device].load() : -1;
 }
 
+#if ENABLE_NVML
+static nvmlReturn_t logical_device_handle(unsigned int devIdx, nvmlDevice_t* handle)
+{
+    char pci[32];
+    if (cudaDeviceGetPCIBusId(pci, sizeof(pci), static_cast<int>(devIdx)) != cudaSuccess)
+        return NVML_ERROR_NOT_FOUND;
+    return nvmlDeviceGetHandleByPciBusId(pci, handle);
+}
+#endif
+
 void update_temperature(void)
 {
 #if (ENABLE_NVML==1)
-    unsigned int deviceCount;
-    NVML_CHECK(nvmlDeviceGetCount( &deviceCount ));
+    int visible = 0;
+    if (cudaGetDeviceCount(&visible) != cudaSuccess) return;
+    unsigned int deviceCount = static_cast<unsigned int>(visible);
 
     unsigned int monitoredCount = (deviceCount > MAX_NUM_GPUS) ? MAX_NUM_GPUS : deviceCount;
     if (deviceCount > MAX_NUM_GPUS) {
@@ -28,15 +39,18 @@ void update_temperature(void)
     for( unsigned int devIdx = 0; devIdx < monitoredCount; ++devIdx )
     {
         nvmlDevice_t devHandle;
-        NVML_CHECK(nvmlDeviceGetHandleByIndex( devIdx, &devHandle ));
+        if (logical_device_handle(devIdx, &devHandle) != NVML_SUCCESS) {
+            gpu_temp[devIdx].store(-1);
+            continue;
+        }
 
         unsigned int devTemperature;
 #if (NVML_API_VERSION >= 13)
         nvmlTemperature_t temperature = {nvmlTemperature_v1, NVML_TEMPERATURE_GPU};
-        NVML_CHECK(nvmlDeviceGetTemperatureV( devHandle, &temperature ));
+        if (nvmlDeviceGetTemperatureV(devHandle, &temperature) != NVML_SUCCESS) { gpu_temp[devIdx].store(-1); continue; }
         devTemperature = temperature.temperature;
 #else
-        NVML_CHECK(nvmlDeviceGetTemperature( devHandle, NVML_TEMPERATURE_GPU, &devTemperature ));
+        if (nvmlDeviceGetTemperature(devHandle, NVML_TEMPERATURE_GPU, &devTemperature) != NVML_SUCCESS) { gpu_temp[devIdx].store(-1); continue; }
 #endif
         gpu_temp[devIdx].store(static_cast<int>(devTemperature));
 
@@ -52,7 +66,7 @@ void get_serial_number(unsigned int devIdx, char* serial)
     try
     {
         nvmlDevice_t devHandle;
-        NVML_CHECK(nvmlDeviceGetHandleByIndex( devIdx, &devHandle ));
+        NVML_CHECK(logical_device_handle(devIdx, &devHandle));
 
         unsigned int serialLength = NVML_DEVICE_SERIAL_BUFFER_SIZE;
         NVML_CHECK(nvmlDeviceGetSerial( devHandle, serial, serialLength ));
