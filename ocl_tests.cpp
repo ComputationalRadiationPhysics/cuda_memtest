@@ -742,6 +742,7 @@ void test10(memtest_control_t* mc)
 
 
   rc = clEnqueueNDRangeKernel(queue, write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL); CLERR;
+  rc = clFinish(queue); CLERR;
 
   for(i=0;i < n; i++){
     rc = clSetKernelArg(read_write_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
@@ -754,6 +755,7 @@ void test10(memtest_control_t* mc)
     rc = clSetKernelArg(read_write_kernel, 7, sizeof(cl_mem), &mc->err_current); CLERR;
     rc = clSetKernelArg(read_write_kernel, 8, sizeof(cl_mem), &mc->err_second_read); CLERR;
     rc = clEnqueueNDRangeKernel(queue, read_write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
+    rc = clFinish(queue); CLERR;
     p1 = p2;
     p2 = ~p1;
   }
