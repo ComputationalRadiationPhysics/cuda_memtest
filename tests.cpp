@@ -38,10 +38,13 @@
  * DEALINGS WITH THE SOFTWARE.
  */
 
-#include "portability.h"
 #include <cstdio>
 #include "misc.h"
 #include "cuda_memtest.h"
+#include "portability.h"
+#include <atomic>
+
+std::atomic<bool> memory_errors_detected{false};
 
 static thread_local unsigned long long* err_addr;
 static thread_local unsigned long long* err_expect;
@@ -123,6 +126,7 @@ error_checking(const char* msg, unsigned int blockidx)
     char error_msg[ERR_MSG_LENGTH];
     char* emsg = error_msg;
     if (err){
+        memory_errors_detected.store(true, std::memory_order_relaxed);
 	emsg += sprintf(emsg, "Unreported errors since last email: %d\n", unreported_errors);
 
 	FPRINTF("ERROR: %s",  driver_info);

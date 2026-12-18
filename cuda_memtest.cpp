@@ -38,11 +38,13 @@
  * DEALINGS WITH THE SOFTWARE.
  */
 
-#include "portability.h"
 #include "cuda_memtest.h"
 #include "misc.h"
 #include <cstdio>
-#include <thread>
+#include "portability.h"
+#include <csignal>
+#include <atomic>
+extern std::atomic<bool> memory_errors_detected;
 
 #define MAX_NUM_GPUS 128
 bool useMappedMemory;
@@ -575,6 +577,6 @@ main(int argc, char** argv)
 
     printf("main thread: Program exits\n");
 
-    return 0;
+    return memory_errors_detected.load(std::memory_order_relaxed) ? 1 : 0;
 }
 

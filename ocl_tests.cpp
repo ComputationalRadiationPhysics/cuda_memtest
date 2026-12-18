@@ -7,6 +7,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <mutex>
+#include <atomic>
+
+std::atomic<bool> memory_errors_detected{false};
 
 #include "ocl_tests.h"
 
@@ -41,6 +45,7 @@ error_checking(memtest_control_t* mc)
   rc = clEnqueueReadBuffer(queue, mc->err_second_read, CL_TRUE, 0, sizeof(cl_ulong)*MAX_ERR_RECORD_COUNT, host_err_second_read, 0, NULL, NULL); CLERR;
   
   if (host_err_count >0){
+    memory_errors_detected.store(true, std::memory_order_relaxed);
     PRINTF("ERROR: error_count=%d\n", host_err_count);
     PRINTF("ERROR: the last %d error addresses are:\t", MIN(MAX_ERR_RECORD_COUNT, host_err_count));
     
