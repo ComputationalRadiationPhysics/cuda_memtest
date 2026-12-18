@@ -12,7 +12,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install and run pre-commit
+        run: |
+          python3 -m pip install --user pre-commit
+          pre-commit run --all-files --show-diff-on-failure
+
   ci:
+    needs: [pre-commit]
     runs-on: ubuntu-latest
 
     strategy:
