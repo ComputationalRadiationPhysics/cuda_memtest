@@ -12,4 +12,3 @@ fi
 workdir=`dirname $0`
 $workdir/cuda_memtest --stress --num_passes 1 --num_iterations 100 $args
 exit $?
-

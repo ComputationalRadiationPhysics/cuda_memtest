@@ -4,7 +4,7 @@
  * University of Illinois/NCSA
  * Open Source License
  *
- * Copyright � 2009,    University of Illinois.  All rights reserved.
+ * Copyright (c) 2009,    University of Illinois.  All rights reserved.
  *
  * Developed by:
  *
@@ -584,4 +584,3 @@ main(int argc, char** argv)
 
     return memory_errors_detected.load(std::memory_order_relaxed) ? 1 : 0;
 }
-

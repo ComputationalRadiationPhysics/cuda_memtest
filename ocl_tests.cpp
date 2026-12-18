@@ -43,23 +43,23 @@ error_checking(memtest_control_t* mc)
   rc = clEnqueueReadBuffer(queue, mc->err_expect, CL_TRUE, 0, sizeof(cl_ulong)*MAX_ERR_RECORD_COUNT, host_err_expect, 0, NULL, NULL); CLERR;
   rc = clEnqueueReadBuffer(queue, mc->err_current, CL_TRUE, 0, sizeof(cl_ulong)*MAX_ERR_RECORD_COUNT, host_err_current, 0, NULL, NULL); CLERR;
   rc = clEnqueueReadBuffer(queue, mc->err_second_read, CL_TRUE, 0, sizeof(cl_ulong)*MAX_ERR_RECORD_COUNT, host_err_second_read, 0, NULL, NULL); CLERR;
-  
+
   if (host_err_count >0){
     memory_errors_detected.store(true, std::memory_order_relaxed);
     PRINTF("ERROR: error_count=%d\n", host_err_count);
     PRINTF("ERROR: the last %d error addresses are:\t", MIN(MAX_ERR_RECORD_COUNT, host_err_count));
-    
+
     for (i =0;i < MIN(MAX_ERR_RECORD_COUNT, host_err_count); i++){
       printf("%p\t", (void*)host_err_addr[i]);
     }
     printf("\n");
-    
+
     for (i =0; i < MIN(MAX_ERR_RECORD_COUNT, host_err_count); i++){
       PRINTF("ERROR: %dth error, expected value=0x%lx, current value=0x%lx, diff=0x%lx\n",
 	     i, host_err_expect[i], host_err_current[i], host_err_expect[i] ^ host_err_current[i]);
-      
+
     }
-    
+
     host_err_count = 0;
     rc = clEnqueueWriteBuffer(queue, mc->err_count, CL_TRUE, 0, sizeof(cl_uint), &host_err_count, 0, NULL, NULL); CLERR;
     if (exit_on_error){
@@ -83,7 +83,7 @@ time_string(void)
   }
   sprintf(time_buf, "%02d/%02d/%04d %02d:%02d:%02d",
 	  tm.tm_mon + 1, tm.tm_mday, tm.tm_year + 1900,tm.tm_hour, tm.tm_min, tm.tm_sec);
-  
+
   return time_buf;
 }
 
@@ -102,18 +102,18 @@ move_inv_test(memtest_control_t* mc, TYPE p1)
   cl_int rc;
   size_t global_work_size[1] = {64*1024};
   size_t local_work_size[1] = {64};
-  
+
   cl_command_queue queue = mc->queue;
   cl_program program = mc->program;
   cl_kernel write_kernel = clCreateKernel(program, "kernel_write", &rc); CLERR;
   cl_kernel read_write_kernel = clCreateKernel(program, "kernel_readwrite", &rc); CLERR;
   cl_kernel read_kernel = clCreateKernel(program, "kernel_read", &rc); CLERR;
-  
+
   rc = clSetKernelArg(write_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(write_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(write_kernel, 2, sizeof(TYPE), &p1); CLERR;
-  
-  
+
+
 
   rc = clEnqueueNDRangeKernel(queue, write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL); CLERR;
 
@@ -128,7 +128,7 @@ move_inv_test(memtest_control_t* mc, TYPE p1)
   rc = clSetKernelArg(read_write_kernel, 8, sizeof(cl_mem), &mc->err_second_read); CLERR;
   rc = clEnqueueNDRangeKernel(queue, read_write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
   p1 = p2;
-  
+
   rc = clSetKernelArg(read_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(read_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(read_kernel, 2, sizeof(TYPE), &p1); CLERR;
@@ -137,9 +137,9 @@ move_inv_test(memtest_control_t* mc, TYPE p1)
   rc = clSetKernelArg(read_kernel, 5, sizeof(cl_mem), &mc->err_expect); CLERR;
   rc = clSetKernelArg(read_kernel, 6, sizeof(cl_mem), &mc->err_current); CLERR;
   rc = clSetKernelArg(read_kernel, 7, sizeof(cl_mem), &mc->err_second_read); CLERR;
-  
+
   rc = clEnqueueNDRangeKernel(queue, read_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
-  
+
   clFinish(queue);
   error_checking(mc);
   clReleaseKernel(write_kernel);
@@ -183,18 +183,18 @@ test0(memtest_control_t* mc)
   rc = clEnqueueNDRangeKernel(queue, global_read_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
   clFinish(queue);
   err_count = error_checking(mc);
-  
+
 
   PRINTF("Test0: local walk test\n");
   cl_kernel local_write_kernel = clCreateKernel(program, "kernel0_local_write", &rc); CLERR;
   cl_kernel local_read_kernel = clCreateKernel(program, "kernel0_local_read", &rc); CLERR;
   global_work_size[0] = 64*1024;
   local_work_size[0] = 64;
-  
+
   rc = clSetKernelArg(local_write_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(local_write_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clEnqueueNDRangeKernel(queue, local_write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL); CLERR;
-  
+
   rc = clSetKernelArg(local_read_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(local_read_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(local_read_kernel, 2, sizeof(cl_mem), &mc->err_count); CLERR;
@@ -211,7 +211,7 @@ test0(memtest_control_t* mc)
   clReleaseKernel(global_read_kernel);
   clReleaseKernel(local_write_kernel);
   clReleaseKernel(local_read_kernel);
-  
+
 }
 
 
@@ -229,16 +229,16 @@ test1(memtest_control_t* mc)
   int err_count = 0;
   cl_program program=mc->program;
   cl_command_queue queue  = mc->queue;
-  
+
   cl_kernel write_kernel = clCreateKernel(program, "kernel1_write", &rc); CLERR;
   cl_kernel read_kernel = clCreateKernel(program, "kernel1_read", &rc); CLERR;
   size_t global_work_size[1] = {64*1024};
   size_t local_work_size[1] = {64};
-  
+
   rc = clSetKernelArg(write_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(write_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clEnqueueNDRangeKernel(queue, write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL); CLERR;
-  
+
   rc = clSetKernelArg(read_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(read_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(read_kernel, 2, sizeof(cl_mem), &mc->err_count); CLERR;
@@ -249,7 +249,7 @@ test1(memtest_control_t* mc)
   rc = clEnqueueNDRangeKernel(queue, read_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
   clFinish(queue);
   err_count = error_checking(mc);
-  
+
   clReleaseKernel(write_kernel);
   clReleaseKernel(read_kernel);
 }
@@ -304,13 +304,13 @@ void
 test4(memtest_control_t* mc)
 {
     int i;
-  
+
   cl_int rc;
   cl_command_queue queue = mc->queue;
-  
+
   TYPE p1;
   p1 = get_random_num_long();
-   
+
   move_inv_test(mc, p1);
 }
 
@@ -336,21 +336,21 @@ test5(memtest_control_t* mc)
   int err_count = 0;
   cl_program program=mc->program;
   cl_command_queue queue  = mc->queue;
-  
+
   cl_kernel init_kernel = clCreateKernel(program, "kernel5_init", &rc); CLERR;
   cl_kernel move_kernel = clCreateKernel(program, "kernel5_move", &rc); CLERR;
   cl_kernel check_kernel = clCreateKernel(program, "kernel5_check", &rc); CLERR;
   size_t global_work_size[1] = {64*1024};
   size_t local_work_size[1] = {64};
-  
+
   rc = clSetKernelArg(init_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(init_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clEnqueueNDRangeKernel(queue, init_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL); CLERR;
-  
+
   rc = clSetKernelArg(move_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(move_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clEnqueueNDRangeKernel(queue, move_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
-  
+
   rc = clSetKernelArg(check_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(check_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(check_kernel, 2, sizeof(cl_mem), &mc->err_count); CLERR;
@@ -361,11 +361,11 @@ test5(memtest_control_t* mc)
   rc = clEnqueueNDRangeKernel(queue, check_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
   clFinish(queue);
   err_count = error_checking(mc);
-  
+
   clReleaseKernel(init_kernel);
   clReleaseKernel(move_kernel);
   clReleaseKernel(check_kernel);
-  
+
 
 }
 
@@ -392,13 +392,13 @@ movinv32(memtest_control_t* mc, unsigned int pattern,
   int err_count = 0;
   cl_program program=mc->program;
   cl_command_queue queue  = mc->queue;
-  
+
   cl_kernel write_kernel = clCreateKernel(program, "kernel_movinv32_write", &rc); CLERR;
   cl_kernel readwrite_kernel = clCreateKernel(program, "kernel_movinv32_readwrite", &rc); CLERR;
   cl_kernel read_kernel = clCreateKernel(program, "kernel_movinv32_read", &rc); CLERR;
   size_t global_work_size[1] = {64*1024};
   size_t local_work_size[1] = {64};
-  
+
   rc = clSetKernelArg(write_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(write_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(write_kernel, 2, sizeof(unsigned int), &pattern); CLERR;
@@ -406,7 +406,7 @@ movinv32(memtest_control_t* mc, unsigned int pattern,
   rc = clSetKernelArg(write_kernel, 4, sizeof(unsigned int), &sval); CLERR;
   rc = clSetKernelArg(write_kernel, 5, sizeof(unsigned int), &offset); CLERR;
   rc = clEnqueueNDRangeKernel(queue, write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL); CLERR;
-  
+
   rc = clSetKernelArg(readwrite_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(readwrite_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(readwrite_kernel, 2, sizeof(unsigned int), &pattern); CLERR;
@@ -419,7 +419,7 @@ movinv32(memtest_control_t* mc, unsigned int pattern,
   rc = clSetKernelArg(readwrite_kernel, 9, sizeof(cl_mem), &mc->err_current); CLERR;
   rc = clSetKernelArg(readwrite_kernel, 10, sizeof(cl_mem), &mc->err_second_read); CLERR;
   rc = clEnqueueNDRangeKernel(queue, readwrite_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
-  
+
   rc = clSetKernelArg(read_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(read_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(read_kernel, 2, sizeof(unsigned int), &pattern); CLERR;
@@ -434,11 +434,11 @@ movinv32(memtest_control_t* mc, unsigned int pattern,
   rc = clEnqueueNDRangeKernel(queue, read_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
   clFinish(queue);
   err_count = error_checking(mc);
-  
+
   clReleaseKernel(write_kernel);
   clReleaseKernel(readwrite_kernel);
   clReleaseKernel(read_kernel);
-  
+
   return;
 
 }
@@ -448,16 +448,16 @@ void
 test6(memtest_control_t* mc)
 {
   unsigned int i;
-  
+
   unsigned int pattern;
-  
+
   for (i= 0, pattern = 1;i < 32; pattern = pattern << 1, i++){
-    
+
     PRINTF("Test6[move inversion 32 bits test]: pattern =0x%x, offset=%d\n", pattern, i);
     movinv32(mc, pattern, 1, 0, i);
     PRINTF("Test6[move inversion 32 bits test]: pattern =0x%x, offset=%d\n", ~pattern, i);
     movinv32(mc, ~pattern, 0xfffffffe, 1, i);
-    
+
   }
 
 
@@ -484,27 +484,27 @@ test7(memtest_control_t* mc)
     PRINTF("ERROR: malloc failed for thost buf in test7\n");
     exit(1);
   }
-  
+
   for(i=0;i < BLOCKSIZE/sizeof(TYPE); i++){
     host_buf[i] = get_random_num_long();
   }
-  
+
   cl_int rc = clEnqueueWriteBuffer(mc->queue, mc->device_mem, CL_TRUE, 0, BLOCKSIZE, host_buf, 0, NULL, NULL); CLERR;
-  
+
   int err_count = 0;
   cl_program program=mc->program;
   cl_command_queue queue  = mc->queue;
-  
+
   cl_kernel write_kernel = clCreateKernel(program, "kernel7_write", &rc); CLERR;
   cl_kernel readwrite_kernel = clCreateKernel(program, "kernel7_readwrite", &rc); CLERR;
   cl_kernel read_kernel = clCreateKernel(program, "kernel7_read", &rc); CLERR;
   size_t global_work_size[1] = {64*1024};
   size_t local_work_size[1] = {64};
-  
+
   rc = clSetKernelArg(write_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(write_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clEnqueueNDRangeKernel(queue, write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL); CLERR;
-  
+
   rc = clSetKernelArg(readwrite_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(readwrite_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(readwrite_kernel, 2, sizeof(cl_mem), &mc->err_count); CLERR;
@@ -513,7 +513,7 @@ test7(memtest_control_t* mc)
   rc = clSetKernelArg(readwrite_kernel, 5, sizeof(cl_mem), &mc->err_current); CLERR;
   rc = clSetKernelArg(readwrite_kernel, 6, sizeof(cl_mem), &mc->err_second_read); CLERR;
   rc = clEnqueueNDRangeKernel(queue, readwrite_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
-  
+
   rc = clSetKernelArg(read_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(read_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(read_kernel, 2, sizeof(cl_mem), &mc->err_count); CLERR;
@@ -524,13 +524,13 @@ test7(memtest_control_t* mc)
   rc = clEnqueueNDRangeKernel(queue, read_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
   clFinish(queue);
   err_count = error_checking(mc);
-  
+
   clReleaseKernel(write_kernel);
   clReleaseKernel(readwrite_kernel);
   clReleaseKernel(read_kernel);
-  
+
   free(host_buf);
-  
+
 }
 
 
@@ -553,19 +553,19 @@ modtest(memtest_control_t* mc, unsigned int offset,  TYPE p1, TYPE p2)
   cl_program program=mc->program;
   cl_command_queue queue  = mc->queue;
   cl_int rc;
-  
+
   cl_kernel write_kernel = clCreateKernel(program, "kernel_modtest_write", &rc); CLERR;
   cl_kernel read_kernel = clCreateKernel(program, "kernel_modtest_read", &rc); CLERR;
   size_t global_work_size[1] = {64*1024};
   size_t local_work_size[1] = {64};
-  
+
   rc = clSetKernelArg(write_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(write_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(write_kernel, 2, sizeof(unsigned int), &offset); CLERR;
   rc = clSetKernelArg(write_kernel, 3, sizeof(TYPE), &p1); CLERR;
   rc = clSetKernelArg(write_kernel, 4, sizeof(TYPE), &p2); CLERR;
   rc = clEnqueueNDRangeKernel(queue, write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL); CLERR;
-  
+
   rc = clSetKernelArg(read_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(read_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(read_kernel, 2, sizeof(unsigned int), &offset); CLERR;
@@ -576,16 +576,16 @@ modtest(memtest_control_t* mc, unsigned int offset,  TYPE p1, TYPE p2)
   rc = clSetKernelArg(read_kernel, 7, sizeof(cl_mem), &mc->err_expect); CLERR;
   rc = clSetKernelArg(read_kernel, 8, sizeof(cl_mem), &mc->err_current); CLERR;
   rc = clSetKernelArg(read_kernel, 9, sizeof(cl_mem), &mc->err_second_read); CLERR;
-  
+
   rc = clEnqueueNDRangeKernel(queue, read_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
-  
+
   clFinish(queue);
   err_count = error_checking(mc);
-  
+
   clReleaseKernel(write_kernel);
   clReleaseKernel(read_kernel);
-  
-  
+
+
   return err_count;
 }
 
@@ -595,7 +595,7 @@ test8(memtest_control_t* mc)
   unsigned int i;
   unsigned int err= 0;
   unsigned iteration = 0;
-  
+
   TYPE p1;
   TYPE p2;
   if (global_pattern_long){
@@ -603,7 +603,7 @@ test8(memtest_control_t* mc)
   }else{
     p1 = (TYPE)get_random_num_long();
   }
-  
+
   p2 = ~p1;
 
  repeat:
@@ -611,11 +611,11 @@ test8(memtest_control_t* mc)
    for (i = 0;i < MOD_SZ; i++){
      err += modtest(mc, i, p1, p2);
    }
-   
+
    if (err == 0 && iteration == 0){
      return;
    }
-   
+
    if (iteration < MAX_ERR_ITERATION){
      PRINTF("%dth repeating test8 because there are %d errors found in last run, p1=%lx, p2=%lx\n", iteration, err, p1, p2);
      iteration++;
@@ -647,18 +647,18 @@ test9(memtest_control_t* mc)
   int sleeptime_in_seconds = 60*90;
   TYPE p1 = 0;
   TYPE p2 = ~p1;
-  
+
   cl_kernel write_kernel = clCreateKernel(program, "kernel_write", &rc); CLERR;
   cl_kernel read_write_kernel = clCreateKernel(program, "kernel_readwrite", &rc); CLERR;
   cl_kernel read_kernel = clCreateKernel(program, "kernel_read", &rc); CLERR;
   size_t global_work_size[1] = {64*1024};
   size_t local_work_size[1] = {64};
-  
+
   rc = clSetKernelArg(write_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(write_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(write_kernel, 2, sizeof(TYPE), &p1); CLERR;
   rc = clEnqueueNDRangeKernel(queue, write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL); CLERR;
-  
+
   memtest_sleep_seconds(sleeptime_in_seconds);
   rc = clSetKernelArg(read_write_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(read_write_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
@@ -669,13 +669,13 @@ test9(memtest_control_t* mc)
   rc = clSetKernelArg(read_write_kernel, 6, sizeof(cl_mem), &mc->err_expect); CLERR;
   rc = clSetKernelArg(read_write_kernel, 7, sizeof(cl_mem), &mc->err_current); CLERR;
   rc = clSetKernelArg(read_write_kernel, 8, sizeof(cl_mem), &mc->err_second_read); CLERR;
-  
+
   rc = clEnqueueNDRangeKernel(queue, read_write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
-  
+
   memtest_sleep_seconds(sleeptime_in_seconds);
   clFinish(queue);
   error_checking(mc);
-  
+
   rc = clSetKernelArg(read_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(read_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(read_kernel, 2, sizeof(TYPE), &p2); CLERR;
@@ -684,15 +684,15 @@ test9(memtest_control_t* mc)
   rc = clSetKernelArg(read_kernel, 5, sizeof(cl_mem), &mc->err_expect); CLERR;
   rc = clSetKernelArg(read_kernel, 6, sizeof(cl_mem), &mc->err_current); CLERR;
   rc = clSetKernelArg(read_kernel, 7, sizeof(cl_mem), &mc->err_second_read); CLERR;
-  
+
   rc = clEnqueueNDRangeKernel(queue, read_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
-  
+
   clFinish(queue);
   error_checking(mc);
   clReleaseKernel(write_kernel);
   clReleaseKernel(read_write_kernel);
   clReleaseKernel(read_kernel);
-  
+
 }
 
 
@@ -710,36 +710,36 @@ test9(memtest_control_t* mc)
  * to flush hardware errors as well.
  *
  */
-  
+
 void test10(memtest_control_t* mc)
 {
   int i;
-  
+
   cl_int rc;
   cl_command_queue queue = mc->queue;
-  
+
   TYPE p1;
   if (global_pattern_long){
     p1 = global_pattern_long;
   }else{
     p1 = get_random_num_long();
   }
-  
+
   TYPE p2 = ~p1;
   int n = num_iterations;
   size_t global_work_size[1] = {64*1024};
   size_t local_work_size[1] = {64};
-  
+
   cl_program program = mc->program;
   cl_kernel write_kernel = clCreateKernel(program, "kernel_write", &rc); CLERR;
   cl_kernel read_write_kernel = clCreateKernel(program, "kernel_readwrite", &rc); CLERR;
   cl_kernel read_kernel = clCreateKernel(program, "kernel_read", &rc); CLERR;
-  
+
   rc = clSetKernelArg(write_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(write_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(write_kernel, 2, sizeof(TYPE), &p1); CLERR;
-  
-  
+
+
 
   rc = clEnqueueNDRangeKernel(queue, write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL); CLERR;
 
@@ -757,7 +757,7 @@ void test10(memtest_control_t* mc)
     p1 = p2;
     p2 = ~p1;
   }
-  
+
   rc = clSetKernelArg(read_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(read_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(read_kernel, 2, sizeof(TYPE), &p1); CLERR;
@@ -766,16 +766,16 @@ void test10(memtest_control_t* mc)
   rc = clSetKernelArg(read_kernel, 5, sizeof(cl_mem), &mc->err_expect); CLERR;
   rc = clSetKernelArg(read_kernel, 6, sizeof(cl_mem), &mc->err_current); CLERR;
   rc = clSetKernelArg(read_kernel, 7, sizeof(cl_mem), &mc->err_second_read); CLERR;
-  
+
   rc = clEnqueueNDRangeKernel(queue, read_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
-  
+
   clFinish(queue);
   error_checking(mc);
   clReleaseKernel(write_kernel);
   clReleaseKernel(read_write_kernel);
   clReleaseKernel(read_kernel);
   return;
-  
+
 }
 
 
@@ -791,7 +791,7 @@ cuda_memtest_t cuda_memtests[]={
   {test8, "Test8 [Modulo 20, random pattern]",        1},
   {test9, "Test9 [Bit fade test]",                    0},
   {test10, "Test10 [Memory stress test]",             1},
-  
+
 };
 
 
@@ -811,7 +811,7 @@ void* run_tests(void* arg)
 	PRINTF("Test%d finished in %.1f seconds\n", i, memtest_seconds_since(t1, t0));
       }//if
     }//for
-        
+
 
     if (num_passes <=0){
       continue;

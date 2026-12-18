@@ -96,7 +96,7 @@ const char* device_type_str(cl_device_type type)
   default:
     return "UNKNOWN";
   }
-  
+
   return NULL;
 }
 
@@ -116,13 +116,13 @@ cl_int oclGetPlatformID(cl_platform_id* clSelectedPlatformID)
     printf("ERROR: no OpenCL platform found!\n\n");
     return -2000;
   }
-  
+
   // if there's a platform or more, make space for ID's
   if ((clPlatformIDs = (cl_platform_id*)malloc(num_platforms * sizeof(cl_platform_id))) == NULL){
     printf("ERROR: failed to allocate memory for cl_platform ID's!\n\n");
     return -3000;
   }
-  
+
   // get platform info for each platform and trap the NVIDIA platform if found
   rc = clGetPlatformIDs (num_platforms, clPlatformIDs, NULL); CLERR;
 
@@ -140,13 +140,13 @@ read_kernel_source(void)
     printf("ERROR: malloc failed for kernel source\n");
     exit(1);
   }
-  
+
   FILE* fd = fopen(KERNEL_FILE, "r");
   if (fd == NULL){
     printf("Error: opening kernel file(%s) failed\n", KERNEL_FILE);
     exit(1);
   }
-  
+
   size_t rc = fread(kernel_source, 1, MAX_KERNEL_FILE_SIZE, fd);
   if (rc < 0 || rc >= MAX_KERNEL_FILE_SIZE){
     printf("ERROR: return value out of range for reading kernel file(rc=%lx)\n", rc);
@@ -165,21 +165,21 @@ allocate_device_mem(memtest_control_t* mc)
   cl_device_id device = mc->device;
   cl_command_queue queue = mc->queue;
   cl_int rc;
-  
+
   mc->err_count = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(cl_uint), NULL, &rc);CLERR;
   mc->err_addr = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(cl_ulong)*MAX_ERR_RECORD_COUNT, NULL, &rc); CLERR;
   mc->err_expect = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(cl_ulong)*MAX_ERR_RECORD_COUNT, NULL, &rc); CLERR;
   mc->err_current = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(cl_ulong)*MAX_ERR_RECORD_COUNT, NULL, &rc); CLERR;
   mc->err_second_read = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(cl_ulong)*MAX_ERR_RECORD_COUNT, NULL, &rc); CLERR;
-  
+
   //need set err_count to 0
   cl_ulong err_count= 0;
   rc = clEnqueueWriteBuffer(queue, mc->err_count, CL_TRUE, 0, sizeof(cl_uint), &err_count, 0, NULL, NULL); CLERR;
-  
+
   cl_ulong msize;
   rc = clGetDeviceInfo(device, CL_DEVICE_GLOBAL_MEM_SIZE, sizeof(msize), &msize, NULL);
   CLERR;
-  
+
   unsigned long msize_in_mb = msize >>20;
   cl_mem gpu_mem;
 
@@ -200,11 +200,11 @@ allocate_device_mem(memtest_control_t* mc)
     printf("ERROR: allocating memory from device failed\n");
     exit(1);
   }
-  
+
   mc->mem_size = msize_in_mb*MB;
-  
+
   printf("allocated %ld Mbytes from device %d\n", msize_in_mb, mc->device_idx);
-  
+
   return CL_SUCCESS;
 }
 
@@ -225,36 +225,36 @@ int
 main(int argc, char **argv)
 {
   memtest_control_t memtest_ctl[MAX_NUM_DEVICES];
-  
+
   int dev_id = -1;
   int i;
-  
+
   if (argc >=2 ){
     if( strcmp(argv[1], "--help")== 0){
       usage(argv);
     }
   }
-  
+
   if(!memtest_gethostname(hostname, sizeof(hostname))){
     fprintf(stderr, "ERROR: gethostname() returns error\n");
     exit(ERR_GENERAL);
   }
-  
+
   for(i=0;i < 64; i++){
     if (hostname[i] == '.'){
       hostname[i] = 0;
       break;
     }
   }
-  
+
   printf("hostname is %s\n", hostname);
 
   for (i =1;i < argc; i++){
-    
+
     if( strcmp(argv[i], "--help")== 0){
       usage(argv);
     }
-    
+
     if( strcmp(argv[i], "--device") == 0){
       if (i+1 >= argc){
         usage(argv);
@@ -267,9 +267,9 @@ main(int argc, char **argv)
       i++;
       continue;
     }
-    
+
     if (strcmp(argv[i], "--num_iterations") == 0){
-      
+
       if (i+1 >= argc){
 	usage(argv);
       }
@@ -281,9 +281,9 @@ main(int argc, char **argv)
       i++;
       continue;
     }
-    
+
     if (strcmp(argv[i], "--num_passes") == 0){
-      
+
       if (i+1 >= argc){
 	usage(argv);
       }
@@ -301,7 +301,7 @@ main(int argc, char **argv)
       exit_on_error = 1;
       continue;
     }
-    
+
 
     printf("ERROR: invalid argument (%s)\n", argv[i]);
     usage(argv);
@@ -310,14 +310,14 @@ main(int argc, char **argv)
 
   cl_platform_id clSelectedPlatformID = NULL;
   cl_int rc = oclGetPlatformID (&clSelectedPlatformID);CLERR;
-  
+
   char strbuf[128];
   rc = clGetPlatformInfo (clSelectedPlatformID, CL_PLATFORM_NAME, sizeof(strbuf), strbuf, NULL); CLERR;
   printf("CL_PLATFORM_NAME: \t%s\n", strbuf);
-  
+
   rc = clGetPlatformInfo (clSelectedPlatformID, CL_PLATFORM_VERSION, sizeof(strbuf), strbuf, NULL); CLERR;
   printf("CL_PLATFORM_VERSION: \t%s\n", strbuf);
-  
+
   // Find out how many devices there are
   cl_uint device_count;
   rc  = clGetDeviceIDs (clSelectedPlatformID, CL_DEVICE_TYPE_GPU, 0, NULL, &device_count); CLERR;
@@ -325,10 +325,10 @@ main(int argc, char **argv)
     printf("ERROR: No openCL device found!\n");
     exit(1);
   }
-       
+
   cl_device_id* devices = (cl_device_id*) malloc(sizeof(cl_device_id) * device_count);
   rc = clGetDeviceIDs (clSelectedPlatformID, CL_DEVICE_TYPE_GPU, device_count, devices, &device_count); CLERR;
-  
+
   if (device_count <= 0){
     printf("ERROR: no device found\n");
     exit(1);
@@ -345,14 +345,14 @@ main(int argc, char **argv)
     starti=dev_id;
     endi = dev_id+1;
   }
-    
+
   for(i=starti; i < endi; ++i ){
     clGetDeviceInfo(devices[i], CL_DEVICE_NAME, sizeof(strbuf), &strbuf, NULL);CLERR;
     cl_device_type device_type;
     clGetDeviceInfo(devices[i], CL_DEVICE_TYPE, sizeof(cl_device_type), &device_type, NULL);
     printf("                  \tDevice %d is %s, \"%s\"\n", i, device_type_str(device_type), strbuf);
   }
-  
+
 
   cl_context contexts[MAX_NUM_DEVICES];
   for(i=starti;i < endi;i++){
@@ -362,8 +362,8 @@ main(int argc, char **argv)
       exit(1);
     }
   }
-  
-  
+
+
   cl_command_queue queues[MAX_NUM_DEVICES];
   for(i=starti;i < endi;i++){
     queues[i] = clCreateCommandQueue(contexts[i], devices[i], CL_QUEUE_PROFILING_ENABLE,NULL);
@@ -372,10 +372,10 @@ main(int argc, char **argv)
       exit(1);
     }
   }
-  
+
 
   read_kernel_source();
-  
+
   cl_program programs[MAX_NUM_DEVICES];
   cl_kernel kernels[MAX_NUM_DEVICES][MAX_NUM_KERNELS];
   for(i=starti;i < endi;i++){
@@ -384,11 +384,11 @@ main(int argc, char **argv)
       printf("ERROR: creating program from source failed\n");
       exit(1);
     }
-    
+
     rc = clBuildProgram(programs[i], 0, NULL, NULL, NULL, NULL); CLERR;
   }
-    
-  
+
+
   for(i=starti;i < endi;i++){
     memtest_ctl[i].context = contexts[i];
     memtest_ctl[i].device_idx = i;
@@ -397,8 +397,8 @@ main(int argc, char **argv)
     allocate_device_mem(&memtest_ctl[i]);
     memtest_ctl[i].program= programs[i];
   }
-  
-  
+
+
   int j;
 
   /*
@@ -409,7 +409,7 @@ main(int argc, char **argv)
       printf("Running tests  in device %d\n", i);
       test10(mc);
     }//i
-    
+
     for(i=0;i < device_count; i ++){
       memtest_control_t * mc = &memtest_ctl[i];
       clFinish(mc->queue);
@@ -418,7 +418,7 @@ main(int argc, char **argv)
   }
   */
   memtest_time_point t0 = memtest_now();
-  
+
   std::thread pid[MAX_NUM_DEVICES];
   for(i=starti;i < endi;i++){
     try {
@@ -428,7 +428,7 @@ main(int argc, char **argv)
       exit(1);
     }
   }
-  
+
   for(i=starti;i < endi;i++){
     pid[i].join();
   }
@@ -447,10 +447,9 @@ main(int argc, char **argv)
     clReleaseCommandQueue(queues[i]);
     clReleaseContext(contexts[i]);
   }
-  
+
   free(devices);
 
   printf("OpenCL memtest: %d GPU(s) run %.1f seconds with %d passes\n", device_count, memtest_seconds_since(t1, t0), num_passes);
   return memory_errors_detected.load(std::memory_order_relaxed) ? 1 : 0;
 }
-
