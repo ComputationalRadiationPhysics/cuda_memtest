@@ -57,6 +57,7 @@ extern unsigned int report_interval;
 thread_local unsigned int firsttime=1;
 
 thread_local char time_buf[128];
+extern bool global_pattern_supplied;
 extern unsigned exit_on_error ;
 extern unsigned int email_notification;
 extern char emails[];
@@ -733,7 +734,7 @@ void
 test4(char* ptr, unsigned int tot_num_blocks)
 {
     unsigned int p1;
-    if (global_pattern == 0){
+    if (!global_pattern_supplied){
 	p1 = get_random_num();
     }else{
 	p1 = global_pattern;
@@ -1306,7 +1307,7 @@ test8(char* ptr, unsigned int tot_num_blocks)
     unsigned int iteration = 0;
 
     unsigned int p1;
-    if (global_pattern){
+    if (global_pattern_supplied){
 	p1 = global_pattern;
     }else{
 	p1= get_random_num();
@@ -1445,7 +1446,7 @@ inline void __checkCudaErrors(apiError_t err, const char *file, const int line )
 void test10(char* ptr, unsigned int tot_num_blocks)
 {
     TYPE p1;
-    if (global_pattern_long){
+    if (global_pattern_supplied){
 	p1 = global_pattern_long;
     }else{
 	p1 = static_cast<TYPE>(get_random_num_long());

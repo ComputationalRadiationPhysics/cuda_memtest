@@ -41,6 +41,8 @@
 #include "cuda_memtest.h"
 #include "misc.h"
 #include <cstdio>
+#include "memtest_cli.h"
+#include <climits>
 #include "portability.h"
 #include <csignal>
 #include <atomic>
@@ -57,6 +59,7 @@ unsigned int exit_on_error = 0;
 unsigned int monitor_temp = 0;
 unsigned int monitor_interval = 5;
 unsigned int email_notification = 0;
+bool global_pattern_supplied = false;
 unsigned int global_pattern = 0;
 unsigned long long global_pattern_long = 0;
 char emails[128];
@@ -224,7 +227,7 @@ void list_tests_info(void)
 
 
 void
-usage(char** argv)
+usage(char** argv, int status = 2)
 {
 
     char example_usage[] =
@@ -260,7 +263,7 @@ usage(char** argv)
     printf("\nExample usage:\n\n");
     printf("%s\n", example_usage);
 
-    exit(ERR_GENERAL);
+    exit(status);
 }
 
 
@@ -273,7 +276,7 @@ main(int argc, char** argv)
 
     if (argc >=2 ){
 	if( strcmp(argv[1], "--help")== 0){
-	    usage(argv);
+	    usage(argv, 0);
 	}
     }
 
@@ -291,19 +294,12 @@ main(int argc, char** argv)
 
     PRINTF("Running cuda memtest, version %s\n", VERSION);
     int device = -1;
-    int num_gpus;
-    CUERR(MEMTEST_API_PREFIX(GetDeviceCount)(&num_gpus));
-
-    if (num_gpus == 0){
-	fprintf(stderr,"ERROR: no GPUs found\n");
-	exit(ERR_GENERAL);
-    }
-
+    int num_gpus = 0;
 
     for (i =1;i < argc; i++){
 
 	if( strcmp(argv[i], "--help")== 0){
-	    usage(argv);
+	    usage(argv, 0);
 	}
 
     if( strcmp(argv[i], "--mappedMem")== 0){
@@ -315,7 +311,7 @@ main(int argc, char** argv)
 	    if (i+1 >= argc){
 		usage(argv);
 	    }
-	    verbose = atoi(argv[i+1]);
+	    if (!parse_unsigned(argv[i+1], verbose, 0u, 2u)) { fprintf(stderr, "ERROR: invalid --verbose value\n"); usage(argv); }
 	    i++;
 	    continue;
 
@@ -336,7 +332,8 @@ main(int argc, char** argv)
 	    if (i+1 >= argc){
 		usage(argv);
 	    }
-	    size_t idx = atoi(argv[i+1]);
+	    size_t idx = 0;
+        if (!parse_unsigned(argv[i+1], idx)) usage(argv);
 	    if (idx >= DIM(cuda_memtests)){
 		fprintf(stderr, "Error: invalid test id\n");
 		usage(argv);
@@ -351,7 +348,8 @@ main(int argc, char** argv)
 	    if (i+1 >= argc){
 		usage(argv);
 	    }
-	    size_t idx = atoi(argv[i+1]);
+	    size_t idx = 0;
+        if (!parse_unsigned(argv[i+1], idx)) usage(argv);
 	    if (idx >= DIM(cuda_memtests)){
 		fprintf(stderr, "Error: invalid test id\n");
 		usage(argv);
@@ -373,9 +371,10 @@ main(int argc, char** argv)
 	    if (i+1 >= argc){
 		usage(argv);
 	    }
-	    device = atoi(argv[i+1]);
+	    unsigned int parsed_device = 0;
+        if (!parse_unsigned(argv[i+1], parsed_device, 0u, static_cast<unsigned int>(INT_MAX))) usage(argv);
+        device = static_cast<int>(parsed_device);
 	    i++;
-	    num_gpus = 1;
 	    continue;
 	}
 
@@ -383,7 +382,7 @@ main(int argc, char** argv)
 	    if (i+1 >= argc){
 		usage(argv);
 	    }
-	    max_num_blocks = atoi(argv[i+1]);
+	    if (!parse_unsigned(argv[i+1], max_num_blocks, 1u)) { fprintf(stderr, "ERROR: invalid --max_num_blocks value\n"); usage(argv); }
 	    i++;
 	    continue;
 	}
@@ -403,7 +402,7 @@ main(int argc, char** argv)
 	    if (i+1 >= argc){
 		usage(argv);
 	    }
-	    monitor_interval = atoi(argv[i+1]);
+	    if (!parse_unsigned(argv[i+1], monitor_interval, 1u)) { fprintf(stderr, "ERROR: invalid --monitor_interval value\n"); usage(argv); }
 	    i++;
 	    continue;
 	}
@@ -411,13 +410,15 @@ main(int argc, char** argv)
 	    if (i+1 >= argc){
 		usage(argv);
 	    }
-	    sscanf(argv[i+1], "0x%llx", &global_pattern_long);
-	    if (global_pattern_long ==0){
-		printf("ERROR: global test pattern cannot be zero\n");
-		usage(argv);
-	    }
-	    printf("Using global test pattern: 0x%llx\n", global_pattern_long);
-	    global_pattern = static_cast<unsigned int>(global_pattern_long);
+        uint64_t pattern = 0;
+        if (!parse_hex64(argv[i+1], pattern)) {
+            fprintf(stderr, "ERROR: --pattern requires a hexadecimal value with 0x prefix\n");
+            usage(argv);
+        }
+        global_pattern_long = static_cast<unsigned long long>(pattern);
+        global_pattern = static_cast<unsigned int>(pattern);
+        global_pattern_supplied = true;
+        printf("Using global test pattern: 0x%llx\n", global_pattern_long);
 	    i++;
 	    continue;
 	}
@@ -450,7 +451,7 @@ main(int argc, char** argv)
 	    if (i+1 >= argc){
 		usage(argv);
 	    }
-	    report_interval = atoi(argv[i+1]);
+	    if (!parse_unsigned(argv[i+1], report_interval, 1u)) { fprintf(stderr, "ERROR: invalid --report_interval value\n"); usage(argv); }
 	    i++;
 	    continue;
 	}
@@ -460,7 +461,7 @@ main(int argc, char** argv)
 	    if (i+1 >= argc){
 		usage(argv);
 	    }
-	    num_iterations = atoi(argv[i+1]);
+	    if (!parse_unsigned(argv[i+1], num_iterations, 1u, 2147483647u)) { fprintf(stderr, "ERROR: invalid --num_iterations value\n"); usage(argv); }
 	    if (num_iterations <= 0){
 		printf("ERROR: invalid number of iterations\n");
 		usage(argv);
@@ -474,7 +475,7 @@ main(int argc, char** argv)
 	    if (i+1 >= argc){
 		usage(argv);
 	    }
-	    num_passes = atoi(argv[i+1]);
+	    if (!parse_unsigned(argv[i+1], num_passes, 1u)) { fprintf(stderr, "ERROR: invalid --num_passes value\n"); usage(argv); }
 	    if (num_passes <= 0){
 		printf("ERROR: invalid number of passes\n");
 		usage(argv);
@@ -508,6 +509,14 @@ main(int argc, char** argv)
     }
 
     get_driver_info(driver_info, MAX_STR_LEN);
+
+    bool any_test = false;
+    for (const auto& test : cuda_memtests) any_test |= test.enabled != 0;
+    if (!any_test) { fprintf(stderr, "ERROR: no tests selected\n"); usage(argv); }
+    CUERR(MEMTEST_API_PREFIX(GetDeviceCount)(&num_gpus));
+    if (num_gpus <= 0) { fprintf(stderr, "ERROR: no GPUs found\n"); return 2; }
+    if (device >= num_gpus) { fprintf(stderr, "ERROR: invalid device index\n"); return 2; }
+    if (device >= 0) num_gpus = 1;
 
     PRINTF("num_gpus=%d\n", num_gpus);
     if(num_gpus > MAX_NUM_GPUS){
