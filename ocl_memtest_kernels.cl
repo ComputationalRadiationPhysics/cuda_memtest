@@ -1,19 +1,34 @@
 
 #pragma OPENCL EXTENSION cl_khr_global_int32_base_atomics : enable
+#pragma OPENCL EXTENSION cl_khr_global_int32_extended_atomics : enable
 
 #define TYPE unsigned long
 #define MAX_ERR_RECORD_COUNT 10
 #define MOD_SZ 20
 #define BLOCKSIZE (1024*1024)
 
-#define RECORD_ERR(err, p, expect, current) do{         \
-    unsigned int idx = atom_add(err, 1);		\
-    idx = idx % MAX_ERR_RECORD_COUNT;			\
-    err_addr[idx] = (unsigned long)p;			\
-    err_expect[idx] = (unsigned long)expect;		\
-    err_current[idx] = (unsigned long)current;		\
-    err_second_read[idx] = (unsigned long)(*p);		\
-  }while(0)
+// Saturate instead of wrapping and reserve the first ten unique records.
+uint reserve_error(volatile __global uint* count)
+{
+    uint old = atom_add(count, 0u);
+    while (old != 0xffffffffu) {
+        uint observed = atom_cmpxchg(count, old, old + 1u);
+        if (observed == old)
+            return old;
+        old = observed;
+    }
+    return old;
+}
+
+#define RECORD_ERR(err, p, expect, current) do { \
+    uint idx = reserve_error(err); \
+    if (idx < MAX_ERR_RECORD_COUNT) { \
+        err_addr[idx] = (ulong)(p); \
+        err_expect[idx] = (ulong)(expect); \
+        err_current[idx] = (ulong)(current); \
+        err_second_read[idx] = (ulong)(*(p)); \
+    } \
+} while (0)
 
 __kernel void
 kernel_modtest_write(__global char* ptr, unsigned long memsize,
