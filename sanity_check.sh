@@ -8,6 +8,6 @@ if [[ $# -eq 1 ]]; then
     args="--device $1"
 fi
 
-workdir=$(dirname "$0")
+workdir=$(dirname -- "$0")
 "$workdir"/cuda_memtest --stress --num_passes 1 --num_iterations 100 $args
 exit $?
