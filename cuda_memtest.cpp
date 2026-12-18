@@ -47,7 +47,6 @@
 extern std::atomic<bool> memory_errors_detected;
 
 bool useMappedMemory;
-void* mappedHostPtr;
 char hostname[64];
 unsigned int verbose =0;
 unsigned int interactive =0;
@@ -74,6 +73,7 @@ std::mutex atomic_mutex;
 void run_tests(char*, unsigned int);
 extern void update_temperature(void);
 extern void allocate_small_mem(void);
+extern void free_small_mem(void);
 std::atomic<bool> active_update_temperature{false};
 
 typedef struct arg_s{
@@ -141,6 +141,7 @@ thread_func(void* _arg)
     CUERR(MEMTEST_API_PREFIX(MemGetInfo)(&free, &total));
 
     char* ptr = nullptr;
+    void* mappedHostPtr = nullptr;
     unsigned int tot_num_blocks = free/BLOCKSIZE;
 
     if (max_num_blocks != 0){
@@ -149,42 +150,31 @@ thread_func(void* _arg)
 
     unsigned int tot_num_blocks_old = tot_num_blocks;
 
-    // Try to allocate tot_num_blocks memory, if this fails we reduce the number of blocks
-    // until we find a valid number of blocks which can be allocated.
-    do{
-        // reset error
-        CUERR(MEMTEST_API_PREFIX(GetLastError()));
-        DEBUG_PRINTF("Trying to allocate %d MB\n", tot_num_blocks);
-        if (tot_num_blocks <= 0){
-            FPRINTF("ERROR: cannot allocate any memory from GPU\n");
-            exit(ERR_GENERAL);
-        }
+    // Retry only allocation failures; make progress without thousands of 1 MiB retries.
+    while (tot_num_blocks > 0) {
+        DEBUG_PRINTF("Trying to allocate %u MB\n", tot_num_blocks);
         apiError_t err;
-        if(useMappedMemory)
-        {
-            //create cuda mapped memory
+        if (useMappedMemory) {
 #if defined(__CUDACC__)
-            err = cudaHostAlloc((void**)&mappedHostPtr,tot_num_blocks* BLOCKSIZE,cudaHostAllocMapped);
-            if(err == MEMTEST_API_PREFIX(Success)) {
-              CUERR(cudaHostGetDevicePointer(&ptr, mappedHostPtr, 0));
-            }
+            err = cudaHostAlloc(&mappedHostPtr, size_t(tot_num_blocks) * BLOCKSIZE, cudaHostAllocMapped);
+            if (err == cudaSuccess) CUERR(cudaHostGetDevicePointer(reinterpret_cast<void**>(&ptr), mappedHostPtr, 0));
 #elif defined(__HIP__)
-            err = hipHostMalloc((void**)&mappedHostPtr,tot_num_blocks* BLOCKSIZE,hipHostRegisterMapped);
-            if(err == MEMTEST_API_PREFIX(Success))
-            {
-                CUERR(hipHostGetDevicePointer((void **)&ptr, mappedHostPtr, 0));
-            }
+            err = hipHostMalloc(&mappedHostPtr, size_t(tot_num_blocks) * BLOCKSIZE, hipHostMallocMapped);
+            if (err == hipSuccess) CUERR(hipHostGetDevicePointer(reinterpret_cast<void**>(&ptr), mappedHostPtr, 0));
 #endif
+        } else {
+            err = MEMTEST_API_PREFIX(Malloc)(reinterpret_cast<void**>(&ptr), size_t(tot_num_blocks) * BLOCKSIZE);
         }
-        else
-            err = MEMTEST_API_PREFIX(Malloc)((void**)&ptr, tot_num_blocks * BLOCKSIZE);
-
-        if(err != MEMTEST_API_PREFIX(Success))
-        {
-          // reduce memory for the next iteration
-          --tot_num_blocks;
-        }
-    } while(MEMTEST_API_PREFIX(GetLastError)() != MEMTEST_API_PREFIX(Success));
+        if (err == MEMTEST_API_PREFIX(Success)) break;
+        if (err != MEMTEST_API_PREFIX(ErrorMemoryAllocation)) CUERR(err);
+        (void)MEMTEST_API_PREFIX(GetLastError)(); // clear the expected allocation failure
+        const unsigned int step = tot_num_blocks / 16u;
+        tot_num_blocks -= step ? step : 1u;
+    }
+    if (!tot_num_blocks || !ptr) {
+        FPRINTF("ERROR: cannot allocate any memory from GPU\n");
+        exit(ERR_GENERAL);
+    }
 
     if(tot_num_blocks_old != tot_num_blocks) {
       FPRINTF("WARNING: driver reported at least %zu bytes are free but largest possible allocation is %zu bytes.\n",
@@ -195,6 +185,16 @@ thread_func(void* _arg)
 
     atomic_inc(&healthy_threads);
     run_tests(ptr, tot_num_blocks);
+    if (useMappedMemory) {
+#if defined(__CUDACC__)
+        CUERR(cudaFreeHost(mappedHostPtr));
+#elif defined(__HIP__)
+        CUERR(hipHostFree(mappedHostPtr));
+#endif
+    } else {
+        CUERR(MEMTEST_API_PREFIX(Free)(ptr));
+    }
+    free_small_mem();
 
     return NULL;
 
@@ -269,7 +269,6 @@ main(int argc, char** argv)
 {
     int i;
     useMappedMemory=false;
-    mappedHostPtr=NULL;
 
     if (argc >=2 ){
 	if( strcmp(argv[1], "--help")== 0){
@@ -538,11 +537,11 @@ main(int argc, char** argv)
 
     if (device != -1){ //device set, only 1 GPU
 	args[0].device = device;
-	pid[0] = std::thread(thread_func, static_cast<void*>(&args[0]));
+	try { pid[0] = std::thread(thread_func, &args[0]); } catch (...) { FPRINTF("ERROR: creating GPU worker failed\n"); std::exit(3); }
     }else{//multiple GPUs
 	for (i=0;i < num_gpus;i++){
 	    args[i].device = i;
-	    pid[i] = std::thread(thread_func, static_cast<void*>(&args[i]));
+	    try { pid[i] = std::thread(thread_func, &args[i]); } catch (...) { FPRINTF("ERROR: creating GPU worker failed\n"); std::exit(3); }
 	}
 
     }
