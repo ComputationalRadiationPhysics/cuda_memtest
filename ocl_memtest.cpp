@@ -7,7 +7,9 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
-#include <thread>
+#include <mutex>
+#include <atomic>
+extern std::atomic<bool> memory_errors_detected;
 
 #include "ocl_tests.h"
 
@@ -449,6 +451,6 @@ main(int argc, char **argv)
   free(devices);
 
   printf("OpenCL memtest: %d GPU(s) run %.1f seconds with %d passes\n", device_count, memtest_seconds_since(t1, t0), num_passes);
-
+  return memory_errors_detected.load(std::memory_order_relaxed) ? 1 : 0;
 }
 
