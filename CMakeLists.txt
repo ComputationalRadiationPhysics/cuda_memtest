@@ -31,6 +31,7 @@ set(CUDA_MEMTEST_BACKEND "cuda" CACHE STRING "Select the device backend used for
 set_property(CACHE CUDA_MEMTEST_BACKEND PROPERTY STRINGS cuda hip none)
 
 option(CUDA_MEMTEST_ENABLE_OPENCL "Build the OpenCL memory test when OpenCL is available." ON)
+option(CUDA_MEMTEST_ENABLE_NVML "Use NVML when it is available." ON)
 option(CUDA_MEMTEST_RELEASE "Disable runtime assertions." ON)
 option(CUDA_MEMTEST_ADD_RPATH "Add RPATH entries to installed binaries." ON)
 
@@ -106,6 +107,19 @@ function(cuda_memtest_configure_target target)
             target_compile_options(${target} PRIVATE
                 $<$<COMPILE_LANGUAGE:CUDA>:-Wall>)
         endif()
+    else()
+        target_compile_definitions(${target} PRIVATE
+            _CRT_SECURE_NO_WARNINGS
+            NOMINMAX
+            WIN32_LEAN_AND_MEAN)
+        target_compile_options(${target} PRIVATE
+            $<$<COMPILE_LANGUAGE:CXX>:/W3>
+            $<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
+        if(CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
+            target_compile_options(${target} PRIVATE
+                $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/W3>
+                $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/utf-8>)
+        endif()
     endif()
 
     if(CUDA_MEMTEST_RELEASE)
@@ -154,15 +168,17 @@ if(NOT CUDA_MEMTEST_BACKEND STREQUAL "none")
             CUDA_EXTENSIONS OFF)
 
         target_link_libraries(cuda_memtest PRIVATE
-            CUDA::cudart
-            CUDA::cuda_driver)
+            CUDA::cudart)
 
-        if(TARGET CUDA::nvml)
+        if(CUDA_MEMTEST_ENABLE_NVML AND TARGET CUDA::nvml)
             message(STATUS "NVML found")
             target_link_libraries(cuda_memtest PRIVATE CUDA::nvml)
             target_compile_definitions(cuda_memtest PRIVATE ENABLE_NVML=1)
-        else()
+        elseif(CUDA_MEMTEST_ENABLE_NVML)
             message(STATUS "NVML not found, temperature monitoring disabled")
+            target_compile_definitions(cuda_memtest PRIVATE ENABLE_NVML=0)
+        else()
+            message(STATUS "NVML disabled")
             target_compile_definitions(cuda_memtest PRIVATE ENABLE_NVML=0)
         endif()
 
