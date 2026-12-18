@@ -12,6 +12,8 @@
 extern std::atomic<bool> memory_errors_detected;
 
 #include "ocl_tests.h"
+#include "opencl_source.h"
+#include <vector>
 
 extern unsigned int num_iterations;
 extern unsigned int num_passes;
@@ -19,12 +21,9 @@ unsigned int exit_on_error = 0;
 
 
 
-#define KERNEL_FILE "ocl_memtest_kernels.cl"
-
-#define MAX_KERNEL_FILE_SIZE (1024*1024)
 
 char hostname[64];
-char* kernel_source;
+
 
 char*
 print_cl_errstring(cl_int err)
@@ -130,32 +129,6 @@ cl_int oclGetPlatformID(cl_platform_id* clSelectedPlatformID)
 
   free(clPlatformIDs);
   return CL_SUCCESS;
-}
-
-static void
-read_kernel_source(void)
-{
-  kernel_source = (char*)malloc(MAX_KERNEL_FILE_SIZE);
-  if(kernel_source == NULL){
-    printf("ERROR: malloc failed for kernel source\n");
-    exit(1);
-  }
-
-  FILE* fd = fopen(KERNEL_FILE, "r");
-  if (fd == NULL){
-    printf("Error: opening kernel file(%s) failed\n", KERNEL_FILE);
-    exit(1);
-  }
-
-  size_t rc = fread(kernel_source, 1, MAX_KERNEL_FILE_SIZE, fd);
-  if (rc < 0 || rc >= MAX_KERNEL_FILE_SIZE){
-    printf("ERROR: return value out of range for reading kernel file(rc=%lx)\n", rc);
-    fclose(fd);
-    exit(1);
-  }
-
-  fclose(fd);
-  return;
 }
 
 static int
@@ -374,18 +347,28 @@ main(int argc, char **argv)
   }
 
 
-  read_kernel_source();
+  const char* kernel_source = opencl_kernel_source;
+  const size_t kernel_length = sizeof(opencl_kernel_source) - 1;
 
   cl_program programs[MAX_NUM_DEVICES];
   cl_kernel kernels[MAX_NUM_DEVICES][MAX_NUM_KERNELS];
   for(i=starti;i < endi;i++){
-    programs[i] = clCreateProgramWithSource(contexts[i], 1, (const char**)&kernel_source, NULL, NULL);
+    programs[i] = clCreateProgramWithSource(contexts[i], 1, &kernel_source, &kernel_length, NULL);
     if (programs[i] == (cl_program)0){
       printf("ERROR: creating program from source failed\n");
       exit(1);
     }
 
-    rc = clBuildProgram(programs[i], 0, NULL, NULL, NULL, NULL); CLERR;
+    rc = clBuildProgram(programs[i], 0, NULL, NULL, NULL, NULL);
+    if (rc != CL_SUCCESS) {
+      size_t log_size = 0;
+      if (clGetProgramBuildInfo(programs[i], devices[i], CL_PROGRAM_BUILD_LOG, 0, nullptr, &log_size) == CL_SUCCESS && log_size) {
+        std::vector<char> log(log_size + 1, 0);
+        if (clGetProgramBuildInfo(programs[i], devices[i], CL_PROGRAM_BUILD_LOG, log_size, log.data(), nullptr) == CL_SUCCESS)
+          fprintf(stderr, "%s\n", log.data());
+      }
+      CLERR;
+    }
   }
 
 

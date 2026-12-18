@@ -217,9 +217,13 @@ endif()
 
 if(CUDA_MEMTEST_ENABLE_OPENCL)
     if(OpenCL_FOUND)
+        file(READ "${CMAKE_CURRENT_SOURCE_DIR}/ocl_memtest_kernels.cl" OPENCL_KERNEL_SOURCE)
+        configure_file(opencl_source.h.in "${CMAKE_CURRENT_BINARY_DIR}/opencl_source.h" @ONLY)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ocl_memtest_kernels.cl")
         add_executable(ocl_memtest
             ocl_tests.cpp
             ocl_memtest.cpp)
+        target_include_directories(ocl_memtest PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
         cuda_memtest_configure_target(ocl_memtest)
         target_link_libraries(ocl_memtest PRIVATE
             Threads::Threads
