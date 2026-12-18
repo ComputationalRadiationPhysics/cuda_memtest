@@ -95,15 +95,55 @@ jobs:
       - name: Build
         run: cmake --build build -j
 
+  windows:
+    name: Windows MSVC CUDA build
+    runs-on: windows-2022
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Install CUDA Toolkit
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: "12.6.3"
+          method: "network"
+          sub-packages: '["nvcc", "cudart", "nvml_dev", "visual_studio_integration"]'
+
+      - name: Configure CMake
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCUDA_MEMTEST_BACKEND=cuda `
+            -DCMAKE_CUDA_ARCHITECTURES=80 `
+            -DCUDA_MEMTEST_ENABLE_OPENCL=OFF
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build --config Release --parallel
+
+      - name: Verify CLI loads
+        shell: pwsh
+        run: |
+          $output = & .\build\Release\cuda_memtest.exe --help 2>&1 | Out-String
+          if ($output -notmatch "Usage:") {
+            Write-Error "cuda_memtest.exe --help did not print usage"
+            exit 1
+          }
+
   ci-jobmatrix:
     name: ci-jobmatrix
     runs-on: ubuntu-latest
-    needs: [ci]
+    needs: [ci, windows]
     if: always()
     steps:
       - name: Check matrix result
         run: |
           if [ "${{ needs.ci.result }}" != "success" ]; then
             echo "Matrix CI failed: ${{ needs.ci.result }}"
+            exit 1
+          fi
+          if [ "${{ needs.windows.result }}" != "success" ]; then
+            echo "Windows CI failed: ${{ needs.windows.result }}"
             exit 1
           fi
