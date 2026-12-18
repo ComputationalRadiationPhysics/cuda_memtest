@@ -46,7 +46,6 @@
 #include <atomic>
 extern std::atomic<bool> memory_errors_detected;
 
-#define MAX_NUM_GPUS 128
 bool useMappedMemory;
 void* mappedHostPtr;
 char hostname[64];
@@ -75,7 +74,7 @@ std::mutex atomic_mutex;
 void run_tests(char*, unsigned int);
 extern void update_temperature(void);
 extern void allocate_small_mem(void);
-volatile int active_update_temperature;
+std::atomic<bool> active_update_temperature{false};
 
 typedef struct arg_s{
     unsigned int device;
@@ -206,7 +205,8 @@ void*
 temp_monitor_thread_func(void*)
 {
     do{
-        update_temperature();
+        try { update_temperature(); }
+        catch (const std::runtime_error& e) { FPRINTF("WARNING: %s\n", e.what()); }
         memtest_sleep_seconds(monitor_interval);
     }while(active_update_temperature);
     return NULL;
@@ -514,6 +514,13 @@ main(int argc, char** argv)
 	fprintf(stderr, "Error: max number of GPUs (%d) exceeded: %d\n", MAX_NUM_GPUS, num_gpus);
         exit(ERR_GENERAL);
     }
+#if (ENABLE_NVML==1)
+    try { NVML_CHECK(nvmlInit()); }
+    catch (const std::runtime_error& e) {
+        FPRINTF("WARNING: %s; disabling NVML monitoring\n", e.what());
+        monitor_temp = 0;
+    }
+#endif
     std::thread temp_pid;
     if (monitor_temp){
 	active_update_temperature = 1;
@@ -525,9 +532,6 @@ main(int argc, char** argv)
 	}
     }
 
-#if (ENABLE_NVML==1)
-    NVML_CHECK(nvmlInit());
-#endif
 
     arg_t args[MAX_NUM_GPUS];
     std::thread pid[MAX_NUM_GPUS];
@@ -570,10 +574,11 @@ main(int argc, char** argv)
 	pid[i].join();
     }
 
-    active_update_temperature = 0;
-    if (temp_pid.joinable()){
-	temp_pid.join();
-    }
+    active_update_temperature = false;
+    if (temp_pid.joinable()) temp_pid.join();
+#if ENABLE_NVML
+    (void)nvmlShutdown();
+#endif
 
     printf("main thread: Program exits\n");
 

@@ -1,6 +1,18 @@
 #include "misc.h"
 
-volatile int gpu_temp[MAX_GPU_NUM];
+namespace {
+std::atomic<int> gpu_temp[MAX_NUM_GPUS];
+struct InitializeTemperatures {
+    InitializeTemperatures() {
+        for (auto& temperature : gpu_temp) temperature.store(-1);
+    }
+} initialize_temperatures;
+}
+
+int get_temperature(unsigned int device)
+{
+    return device < MAX_NUM_GPUS ? gpu_temp[device].load() : -1;
+}
 
 void update_temperature(void)
 {
@@ -8,9 +20,9 @@ void update_temperature(void)
     unsigned int deviceCount;
     NVML_CHECK(nvmlDeviceGetCount( &deviceCount ));
 
-    unsigned int monitoredCount = (deviceCount > MAX_GPU_NUM) ? MAX_GPU_NUM : deviceCount;
-    if (deviceCount > MAX_GPU_NUM) {
-        fprintf(stderr, "WARNING: Found %u GPUs, but MAX_GPU_NUM is %u. Clamping to maximum supported.\n", deviceCount, MAX_GPU_NUM);
+    unsigned int monitoredCount = (deviceCount > MAX_NUM_GPUS) ? MAX_NUM_GPUS : deviceCount;
+    if (deviceCount > MAX_NUM_GPUS) {
+        fprintf(stderr, "WARNING: Found %u GPUs, but MAX_NUM_GPUS is %u. Clamping to maximum supported.\n", deviceCount, MAX_NUM_GPUS);
     }
 
     for( unsigned int devIdx = 0; devIdx < monitoredCount; ++devIdx )
@@ -26,7 +38,7 @@ void update_temperature(void)
 #else
         NVML_CHECK(nvmlDeviceGetTemperature( devHandle, NVML_TEMPERATURE_GPU, &devTemperature ));
 #endif
-        gpu_temp[devIdx] = devTemperature;
+        gpu_temp[devIdx].store(static_cast<int>(devTemperature));
 
         DEBUG_PRINTF("temperature updated: (gpu %d) %d \n", devIdx, devTemperature);
     }

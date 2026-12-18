@@ -47,6 +47,7 @@
 #include <sstream>
 #include <stdint.h>
 #include <mutex>
+#include <atomic>
 #include <iostream>
 #include <stdexcept>
 
@@ -79,19 +80,19 @@ extern thread_local unsigned int gpu_idx;
 extern unsigned int verbose;
 extern unsigned int interactive;
 extern char* time_string(void);
-extern volatile int gpu_temp[];
+int get_temperature(unsigned int device);
 extern void update_temperature(void);
 extern std::mutex mutex;
 extern void get_driver_info(char* info, unsigned int len);
 
-#define MAX_GPU_NUM  4
-#define BLOCKSIZE ((unsigned long)(1024*1024))
+#define MAX_NUM_GPUS 128
+#define BLOCKSIZE ((unsigned long long)(1024*1024))
 #define GRIDSIZE 128
 
 #define PRINTF(fmt,...) do{						\
 	if (monitor_temp){						\
-	    std::lock_guard<std::mutex> memtest_printf_lock(mutex);	\
-	    printf("[%s][%s][%d][%d C]:" fmt, time_string(), hostname, gpu_idx, gpu_temp[gpu_idx],##__VA_ARGS__); \
+	    std::lock_guard<std::mutex> memtest_printf_lock(mutex);					\
+	    printf("[%s][%s][%d][%d C]:" fmt, time_string(), hostname, gpu_idx, get_temperature(gpu_idx),##__VA_ARGS__); \
 	}								\
 	else{								\
 	    std::lock_guard<std::mutex> memtest_printf_lock(mutex);	\
@@ -103,7 +104,7 @@ extern void get_driver_info(char* info, unsigned int len);
 
 #define FPRINTF(fmt,...) do{						\
 	if (monitor_temp){					\
-	    fprintf(stderr, "[%s][%s][%d][%d C]:" fmt, time_string(), hostname, gpu_idx, gpu_temp[gpu_idx],##__VA_ARGS__); \
+	    fprintf(stderr, "[%s][%s][%d][%d C]:" fmt, time_string(), hostname, gpu_idx, get_temperature(gpu_idx),##__VA_ARGS__); \
 	}								\
 	else{								\
 	    fprintf(stderr, "[%s][%s][%d]:" fmt, time_string(), hostname, gpu_idx, ##__VA_ARGS__); \
