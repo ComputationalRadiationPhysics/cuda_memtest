@@ -116,7 +116,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release `
             -DCUDA_MEMTEST_BACKEND=cuda `
             -DCMAKE_CUDA_ARCHITECTURES=80 `
-            -DCUDA_MEMTEST_ENABLE_OPENCL=OFF
+            -DCUDA_MEMTEST_ENABLE_OPENCL=OFF `
+            -DCUDA_MEMTEST_ENABLE_NVML=OFF
 
       - name: Build
         shell: pwsh
