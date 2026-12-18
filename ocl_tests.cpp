@@ -1,14 +1,12 @@
+#include "portability.h"
 #include <CL/cl.h>
 #include <CL/cl_gl.h>
 #include <CL/cl_gl_ext.h>
 #include <CL/cl_ext.h>
-#include <sys/time.h>
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
-#include <unistd.h>
-#include <pthread.h>
 
 #include "ocl_tests.h"
 
@@ -17,8 +15,8 @@
 unsigned long global_pattern_long = 0;
 unsigned int num_iterations=100;
 unsigned int num_passes = 0;
-__thread char time_buf[128];
-pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+thread_local char time_buf[128];
+std::mutex mutex;
 extern unsigned int exit_on_error;
 
 extern char hostname[];
@@ -71,10 +69,10 @@ error_checking(memtest_control_t* mc)
 char*
 time_string(void)
 {
-  struct timeval tv;
-  gettimeofday(&tv, NULL);
-  struct tm tm;
-  if (localtime_r(&tv.tv_sec, &tm) == NULL){
+  const std::time_t now = std::chrono::system_clock::to_time_t(
+      std::chrono::system_clock::now());
+  std::tm tm;
+  if (!memtest_localtime(now, tm)){
         fprintf(stderr, "ERROR: in getting time\n");
         exit(ERR_GENERAL);
   }
@@ -89,22 +87,7 @@ time_string(void)
 unsigned long
 get_random_num_long(void)
 {
-    struct timeval t0;
-    if (gettimeofday(&t0, NULL) !=0){
-      fprintf(stderr, "ERROR: gettimeofday() failed\n");
-      exit(ERR_GENERAL);
-    }
-    
-    unsigned int seed= (unsigned int)t0.tv_sec;
-    srand(seed);
-
-    unsigned int a = rand_r(&seed);
-    unsigned int b = rand_r(&seed);
-
-    unsigned long ret =  ((unsigned long)a) << 32;
-    ret |= ((unsigned long)b);
-
-    return ret;
+    return static_cast<unsigned long>(memtest_random_u64());
 }
 
 void
@@ -671,7 +654,7 @@ test9(memtest_control_t* mc)
   rc = clSetKernelArg(write_kernel, 2, sizeof(TYPE), &p1); CLERR;
   rc = clEnqueueNDRangeKernel(queue, write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL); CLERR;
   
-  sleep(sleeptime_in_seconds);
+  memtest_sleep_seconds(sleeptime_in_seconds);
   rc = clSetKernelArg(read_write_kernel, 0, sizeof(cl_mem), &mc->device_mem); CLERR;
   rc = clSetKernelArg(read_write_kernel, 1, sizeof(cl_ulong), &mc->mem_size); CLERR;
   rc = clSetKernelArg(read_write_kernel, 2, sizeof(TYPE), &p1); CLERR;
@@ -684,7 +667,7 @@ test9(memtest_control_t* mc)
   
   rc = clEnqueueNDRangeKernel(queue, read_write_kernel, 1, NULL, global_work_size, local_work_size, 0, NULL, NULL);CLERR;
   
-  sleep(sleeptime_in_seconds);
+  memtest_sleep_seconds(sleeptime_in_seconds);
   clFinish(queue);
   error_checking(mc);
   
@@ -811,17 +794,16 @@ cuda_memtest_t cuda_memtests[]={
 void* run_tests(void* arg)
 {
   memtest_control_t* mc = (memtest_control_t*)arg;
-  struct timeval t0, t1;
   unsigned int pass = 0;
   int i;
   while(1){
     for (i = 0;i < DIM(cuda_memtests); i++){
       if (cuda_memtests[i].enabled){
 	PRINTF("%s\n", cuda_memtests[i].desc);
-	gettimeofday(&t0, NULL);
+	memtest_time_point t0 = memtest_now();
 	cuda_memtests[i].func(mc);
-	gettimeofday(&t1, NULL);
-	PRINTF("Test%d finished in %.1f seconds\n", i, TDIFF(t1, t0));
+	memtest_time_point t1 = memtest_now();
+	PRINTF("Test%d finished in %.1f seconds\n", i, memtest_seconds_since(t1, t0));
       }//if
     }//for
         

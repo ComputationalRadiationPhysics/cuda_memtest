@@ -38,15 +38,11 @@
  * DEALINGS WITH THE SOFTWARE.
  */
 
+#include "portability.h"
 #include "cuda_memtest.h"
 #include "misc.h"
-#include <pthread.h>
 #include <cstdio>
-#include <unistd.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <sys/time.h>
-#include <csignal>
+#include <thread>
 
 #define MAX_NUM_GPUS 128
 bool useMappedMemory;
@@ -68,11 +64,11 @@ unsigned int num_iterations = 1000;
 unsigned int num_passes = 0;
 unsigned int healthy_threads = 0;
 unsigned int disable_serial_number = 0;
-__thread unsigned int gpu_idx;
+thread_local unsigned int gpu_idx;
 char driver_info[MAX_STR_LEN];
 
-pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
-pthread_mutex_t atomic_mutex = PTHREAD_MUTEX_INITIALIZER;
+std::mutex mutex;
+std::mutex atomic_mutex;
 
 void run_tests(char*, unsigned int);
 extern void update_temperature(void);
@@ -101,9 +97,8 @@ display_device_info(deviceProp_t* prop)
 void
 atomic_inc(unsigned int* value)
 {
-    pthread_mutex_lock(&atomic_mutex);
+    std::lock_guard<std::mutex> lock(atomic_mutex);
     (*value)= (*value) + 1;
-    pthread_mutex_unlock(&atomic_mutex);
 }
 
 unsigned int
@@ -111,9 +106,8 @@ atomic_read(unsigned int* value)
 {
     unsigned int ret;
 
-    pthread_mutex_lock(&atomic_mutex);
+    std::lock_guard<std::mutex> lock(atomic_mutex);
     ret = *value;
-    pthread_mutex_unlock(&atomic_mutex);
 
     return ret;
 }
@@ -211,7 +205,7 @@ temp_monitor_thread_func(void*)
 {
     do{
         update_temperature();
-        sleep(monitor_interval);
+        memtest_sleep_seconds(monitor_interval);
     }while(active_update_temperature);
     return NULL;
 }
@@ -281,7 +275,7 @@ main(int argc, char** argv)
 	}
     }
 
-    if(gethostname(hostname, 64) !=0){
+    if(!memtest_gethostname(hostname, sizeof(hostname))){
 	fprintf(stderr, "ERROR: gethostname() returns error\n");
 	exit(ERR_GENERAL);
     }
@@ -428,17 +422,15 @@ main(int argc, char** argv)
 	if (strcmp(argv[i], "--emails") == 0){
 	    email_notification =1;
 
-	    struct stat statbuf;
-	    if (stat(MAILFILE, &statbuf)!=0){
-		fprintf(stderr, "ERROR: stating mail unitility(%s) failed\n", MAILFILE);
+#if defined(_WIN32)
+	    fprintf(stderr, "ERROR: --emails is not supported on Windows\n");
+	    usage(argv);
+#else
+	    if (!memtest_mail_utility_available(MAILFILE)){
+		fprintf(stderr, "ERROR: stating mail unitility(%s) failed or not executable\n", MAILFILE);
 		usage(argv);
 	    }
-
-	    if( !(S_IXOTH & statbuf.st_mode)){
-		fprintf(stderr, "ERROR: no permission on exeution on the mail utility\n");
-		usage(argv);
-	    }
-
+#endif
 
 	    if (i+1 >= argc){
 		usage(argv);
@@ -520,10 +512,12 @@ main(int argc, char** argv)
 	fprintf(stderr, "Error: max number of GPUs (%d) exceeded: %d\n", MAX_NUM_GPUS, num_gpus);
         exit(ERR_GENERAL);
     }
-    pthread_t temp_pid;
+    std::thread temp_pid;
     if (monitor_temp){
 	active_update_temperature = 1;
-	if (pthread_create(&temp_pid, NULL, temp_monitor_thread_func, NULL)  != 0){
+	try {
+	    temp_pid = std::thread(temp_monitor_thread_func, static_cast<void*>(nullptr));
+	} catch (...) {
 	    printf("ERROR: creating thread for temperature monitoring failed\n");
 	    exit(ERR_GENERAL);
 	}
@@ -534,23 +528,22 @@ main(int argc, char** argv)
 #endif
 
     arg_t args[MAX_NUM_GPUS];
-    pthread_t pid[MAX_NUM_GPUS];
+    std::thread pid[MAX_NUM_GPUS];
 
     if (device != -1){ //device set, only 1 GPU
 	args[0].device = device;
-	pthread_create(&pid[0], NULL, thread_func, (void*)&args[0]);
+	pid[0] = std::thread(thread_func, static_cast<void*>(&args[0]));
     }else{//multiple GPUs
 	for (i=0;i < num_gpus;i++){
 	    args[i].device = i;
-	    pthread_create(&pid[i], NULL, thread_func, (void*)&args[i]);
+	    pid[i] = std::thread(thread_func, static_cast<void*>(&args[i]));
 	}
 
     }
 
-    struct timeval t0, t1;
+    memtest_time_point t0 = memtest_now();
     int ht=0;
     double wait_time = 500;
-    gettimeofday(&t0, NULL);
 
     while(1){
 	ht = atomic_read(&healthy_threads);
@@ -558,28 +551,27 @@ main(int argc, char** argv)
 	    break;
 	}
 
-	gettimeofday(&t1, NULL);
-	double passed_time = TDIFF(t1, t0);
+	double passed_time = memtest_seconds_since(memtest_now(), t0);
 	if (passed_time >= wait_time){
 	    break;
 	}
-	sleep(1);
+	memtest_sleep_seconds(1);
     }
 
     if (ht < num_gpus){
 	printf("ERROR: Some GPU threads are not progressing (healthy_threads=%d, num_gpus=%d)\n", ht, num_gpus);
 	fflush(stdout); fflush(stderr);
-	for(i=0;i < num_gpus;i++){
-		pthread_kill(pid[i], SIGTERM);
-	}
 	exit(ERR_BAD_STATE);
     }
 
     for(i=0;i < num_gpus;i++){
-	pthread_join(pid[i], NULL);
+	pid[i].join();
     }
 
     active_update_temperature = 0;
+    if (temp_pid.joinable()){
+	temp_pid.join();
+    }
 
     printf("main thread: Program exits\n");
 

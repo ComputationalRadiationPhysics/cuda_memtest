@@ -38,23 +38,22 @@
  * DEALINGS WITH THE SOFTWARE.
  */
 
+#include "portability.h"
 #include <cstdio>
 #include "misc.h"
 #include "cuda_memtest.h"
-#include <sys/time.h>
-#include <unistd.h>
 
-static __thread unsigned long* err_addr;
-static __thread unsigned long* err_expect;
-static __thread unsigned long* err_current;
-static __thread unsigned long* err_second_read;
-static __thread unsigned int* err_count;
-static __thread unsigned int unreported_errors=0;
-__thread struct timeval last_report_time;
+static thread_local unsigned long* err_addr;
+static thread_local unsigned long* err_expect;
+static thread_local unsigned long* err_current;
+static thread_local unsigned long* err_second_read;
+static thread_local unsigned int* err_count;
+static thread_local unsigned int unreported_errors=0;
+thread_local memtest_time_point last_report_time;
 extern unsigned int report_interval;
-__thread unsigned int firsttime=1;
+thread_local unsigned int firsttime=1;
 
-__thread char time_buf[128];
+thread_local char time_buf[128];
 extern unsigned exit_on_error ;
 extern unsigned int email_notification;
 extern char emails[];
@@ -90,10 +89,10 @@ extern char driver_info[MAX_STR_LEN];
 char*
 time_string(void)
 {
-    struct timeval tv;
-    gettimeofday(&tv, NULL);
-    struct tm tm;
-    if (localtime_r(&tv.tv_sec, &tm) == NULL){
+    const std::time_t now = std::chrono::system_clock::to_time_t(
+        std::chrono::system_clock::now());
+    std::tm tm;
+    if (!memtest_localtime(now, tm)){
 	fprintf(stderr, "ERROR: in getting time\n");
 	exit(ERR_GENERAL);
     }
@@ -164,9 +163,8 @@ error_checking(const char* msg, unsigned int blockidx)
 
 	if (email_notification){
 
-	    struct timeval tv;
-	    gettimeofday(&tv, NULL);
-	    if ( firsttime || TDIFF(tv, last_report_time) > report_interval) {
+	    memtest_time_point tv = memtest_now();
+	    if ( firsttime || memtest_seconds_since(tv, last_report_time) > report_interval) {
 
 		FPRINTF("ERROR: reporting this error to %s\n", emails);
 
@@ -205,37 +203,13 @@ error_checking(const char* msg, unsigned int blockidx)
 unsigned int
 get_random_num(void)
 {
-    struct timeval t0;
-    if (gettimeofday(&t0, NULL) !=0){
-	fprintf(stderr, "ERROR: gettimeofday() failed\n");
-	exit(ERR_GENERAL);
-    }
-
-    unsigned int seed= (unsigned int)t0.tv_sec;
-    srand(seed);
-
-    return rand_r(&seed);
+    return memtest_random_u32();
 }
 
 uint64_t
 get_random_num_long(void)
 {
-    struct timeval t0;
-    if (gettimeofday(&t0, NULL) !=0){
-	fprintf(stderr, "ERROR: gettimeofday() failed\n");
-	exit(ERR_GENERAL);
-    }
-
-    unsigned int seed= (unsigned int)t0.tv_sec;
-    srand(seed);
-
-    unsigned int a = rand_r(&seed);
-    unsigned int b = rand_r(&seed);
-
-    uint64_t ret =  ((uint64_t)a) << 32;
-    ret |= ((uint64_t)b);
-
-    return ret;
+    return static_cast<uint64_t>(memtest_random_u64());
 }
 
 
@@ -1384,7 +1358,7 @@ test9(char* ptr, unsigned int tot_num_blocks)
     }
 
     DEBUG_PRINTF("sleeping for 90 minutes\n");
-    sleep(60*90);
+    memtest_sleep_seconds(60*90);
 
     for (i=0;i < tot_num_blocks; i+= GRIDSIZE){
 	dim3 grid;
@@ -1395,7 +1369,7 @@ test9(char* ptr, unsigned int tot_num_blocks)
     }
 
     DEBUG_PRINTF("sleeping for 90 minutes\n");
-    sleep(60*90);
+    memtest_sleep_seconds(60*90);
     for (i=0;i < tot_num_blocks; i+= GRIDSIZE){
 	dim3 grid;
 	grid.x= GRIDSIZE;
@@ -1494,7 +1468,7 @@ void test10(char* ptr, unsigned int tot_num_blocks)
     if (global_pattern_long){
 	p1 = global_pattern_long;
     }else{
-	p1 = get_random_num_long();
+	p1 = static_cast<TYPE>(get_random_num_long());
     }
     TYPE p2 = ~p1;
     MEMTEST_API_PREFIX(Stream_t) stream;
@@ -1592,7 +1566,6 @@ void
 run_tests(char* ptr, unsigned int tot_num_blocks)
 {
 
-    struct timeval  t0, t1;
     unsigned int i;
 
     unsigned int pass = 0;
@@ -1602,10 +1575,10 @@ run_tests(char* ptr, unsigned int tot_num_blocks)
 	for (i = 0;i < DIM(cuda_memtests); i++){
 	    if (cuda_memtests[i].enabled){
 		PRINTF("%s\n", cuda_memtests[i].desc);
-		gettimeofday(&t0, NULL);
+		memtest_time_point t0 = memtest_now();
 		cuda_memtests[i].func(ptr, tot_num_blocks);
-		gettimeofday(&t1, NULL);
-		PRINTF("Test%d finished in %.1f seconds\n", i, TDIFF(t1, t0));
+		memtest_time_point t1 = memtest_now();
+		PRINTF("Test%d finished in %.1f seconds\n", i, memtest_seconds_since(t1, t0));
 	    }//if
 	}//for
 

@@ -106,6 +106,19 @@ function(cuda_memtest_configure_target target)
             target_compile_options(${target} PRIVATE
                 $<$<COMPILE_LANGUAGE:CUDA>:-Wall>)
         endif()
+    else()
+        target_compile_definitions(${target} PRIVATE
+            _CRT_SECURE_NO_WARNINGS
+            NOMINMAX
+            WIN32_LEAN_AND_MEAN)
+        target_compile_options(${target} PRIVATE
+            $<$<COMPILE_LANGUAGE:CXX>:/W3>
+            $<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
+        if(CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
+            target_compile_options(${target} PRIVATE
+                $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/W3>
+                $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/utf-8>)
+        endif()
     endif()
 
     if(CUDA_MEMTEST_RELEASE)

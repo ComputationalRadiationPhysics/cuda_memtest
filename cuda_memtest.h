@@ -46,7 +46,7 @@
 #include <cstdio>
 #include <sstream>
 #include <stdint.h>
-#include <pthread.h>
+#include <mutex>
 #include <iostream>
 #include <stdexcept>
 
@@ -78,13 +78,13 @@ extern FILE* stderr;
 extern unsigned int monitor_temp;
 
 extern char hostname[];
-extern __thread unsigned int gpu_idx;
+extern thread_local unsigned int gpu_idx;
 extern unsigned int verbose;
 extern unsigned int interactive;
 extern char* time_string(void);
 extern volatile int gpu_temp[];
 extern void update_temperature(void);
-extern pthread_mutex_t mutex;
+extern std::mutex mutex;
 extern void get_driver_info(char* info, unsigned int len);
 
 #define MAX_GPU_NUM  4
@@ -93,14 +93,12 @@ extern void get_driver_info(char* info, unsigned int len);
 
 #define PRINTF(fmt,...) do{						\
 	if (monitor_temp){						\
-	    pthread_mutex_lock(&mutex);					\
+	    std::lock_guard<std::mutex> memtest_printf_lock(mutex);	\
 	    printf("[%s][%s][%d][%d C]:" fmt, time_string(), hostname, gpu_idx, gpu_temp[gpu_idx],##__VA_ARGS__); \
-	    pthread_mutex_unlock(&mutex);				\
 	}								\
 	else{								\
-	    pthread_mutex_lock(&mutex);					\
+	    std::lock_guard<std::mutex> memtest_printf_lock(mutex);	\
 	    printf("[%s][%s][%d]:" fmt, time_string(), hostname, gpu_idx, ##__VA_ARGS__); \
-	    pthread_mutex_unlock(&mutex);					\
 	}								\
 	fflush(stdout);							\
     } while(0)
@@ -183,11 +181,14 @@ extern void get_driver_info(char* info, unsigned int len);
     }}
 #endif
 
-#define TDIFF(tb, ta) (tb.tv_sec - ta.tv_sec + 0.000001*(tb.tv_usec - ta.tv_usec))
 #define DIM(x) (sizeof(x)/sizeof(x[0]))
 #define MIN(x,y) (x < y? x: y)
 #define MOD_SZ 20
-#define MAILFILE "/bin/mail"
+#if defined(_WIN32)
+#    define MAILFILE "mail"
+#else
+#    define MAILFILE "/bin/mail"
+#endif
 #define MAX_STR_LEN 256
 
 typedef  void (*test_func_t)(char* , unsigned int );

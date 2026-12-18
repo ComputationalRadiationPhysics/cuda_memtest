@@ -2,8 +2,9 @@
 #ifndef __OCL_TESTS_H__
 #define __OCL_TESTS_H__
 
-
 #ifdef __cplusplus
+#include <mutex>
+extern std::mutex mutex;
 extern "C" {
 #endif
   
@@ -19,8 +20,6 @@ extern "C" {
 
   char* print_cl_errstring(cl_int err);
   
-#define TDIFF(tb, ta) (tb.tv_sec - ta.tv_sec + 0.000001*(tb.tv_usec - ta.tv_usec))
-
 #define RECORD_ERR(err, p, expect, current) do{         \
     unsigned int idx = atomicAdd(err, 1);		\
     idx = idx % MAX_ERR_RECORD_COUNT;			\
@@ -31,10 +30,9 @@ extern "C" {
   }while(0)
   
 #define PRINTF(fmt,...) do{                                             \
-    pthread_mutex_lock(&mutex);						\
+    std::lock_guard<std::mutex> memtest_printf_lock(mutex);             \
     printf("[%s][%s][%d]:" fmt, time_string(), hostname, mc->device_idx, ##__VA_ARGS__); \
     fflush(stdout);							\
-    pthread_mutex_unlock(&mutex);                                       \
   } while(0)
 
 
