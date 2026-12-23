@@ -9,6 +9,11 @@
 #include <cstring>
 #include <mutex>
 #include <atomic>
+#include "memtest_random.h"
+#include <charconv>
+#include <cinttypes>
+uint64_t memtest_seed = 0;
+bool seed_supplied = false;
 extern std::atomic<bool> memory_errors_detected;
 
 #include "ocl_tests.h"
@@ -214,7 +219,8 @@ usage(char** argv)
   printf("usage: %s [options]\n", argv[0]);
   printf("The available options are: \n");
   printf("--device <devid>       #device ID, on which the test will perform\n");
-  printf("--num_passes <n>       #num of passes to run tests\n");
+  printf("--seed <n>                  Reproduce random patterns with a decimal uint64 seed\n");
+    printf("--num_passes <n>       #num of passes to run tests\n");
   printf("--num_iterations <n>   #num of iterations in test10 in each pass\n");
   printf("--exit_on_error        #exit the prorgam when memory errors are detected\n");
   printf("--help                 #print out this message\n");
@@ -268,6 +274,18 @@ main(int argc, char **argv)
       continue;
     }
 
+    if (strcmp(argv[i], "--seed") == 0) {
+        if (++i >= argc) usage(argv);
+        const char* token = argv[i];
+        const char* end = token + strlen(token);
+        auto result = std::from_chars(token, end, memtest_seed);
+        if (result.ec != std::errc{} || result.ptr != end) {
+            fprintf(stderr, "ERROR: --seed requires a uint64 decimal integer\n");
+            usage(argv);
+        }
+        seed_supplied = true;
+        continue;
+    }
     if (strcmp(argv[i], "--num_iterations") == 0){
 
       if (i+1 >= argc){
@@ -308,6 +326,8 @@ main(int argc, char **argv)
   }
 
 
+    if (!seed_supplied) memtest_seed = random_memtest_seed();
+    printf("Random seed: %" PRIu64 "\n", memtest_seed);
   cl_platform_id clSelectedPlatformID = NULL;
   cl_int rc = oclGetPlatformID (&clSelectedPlatformID);CLERR;
 

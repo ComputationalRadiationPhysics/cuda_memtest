@@ -44,6 +44,11 @@
 #include "portability.h"
 #include <csignal>
 #include <atomic>
+#include "memtest_random.h"
+#include <charconv>
+#include <cinttypes>
+uint64_t memtest_seed = 0;
+bool seed_supplied = false;
 extern std::atomic<bool> memory_errors_detected;
 
 bool useMappedMemory;
@@ -250,6 +255,7 @@ usage(char** argv)
     printf("--pattern <pattern>         Manually set test pattern for test4/test8/test10\n");
     printf("--list_tests                List all test descriptions\n");
     printf("--num_iterations <n>        Set the number of iterations (only effective on test0 and test10)\n");
+    printf("--seed <n>                  Reproduce random patterns with a decimal uint64 seed\n");
     printf("--num_passes <n>            Set the number of test passes (this affects all tests)\n");
     printf("--verbose <n>               Setting verbose level\n");
     printf("                              0 -- Print out test start and end message only (default)\n");
@@ -455,7 +461,19 @@ main(int argc, char** argv)
 	    continue;
 	}
 
-	if (strcmp(argv[i], "--num_iterations") == 0){
+	if (strcmp(argv[i], "--seed") == 0) {
+        if (++i >= argc) usage(argv);
+        const char* token = argv[i];
+        const char* end = token + strlen(token);
+        auto result = std::from_chars(token, end, memtest_seed);
+        if (result.ec != std::errc{} || result.ptr != end) {
+            fprintf(stderr, "ERROR: --seed requires a uint64 decimal integer\n");
+            usage(argv);
+        }
+        seed_supplied = true;
+        continue;
+    }
+    if (strcmp(argv[i], "--num_iterations") == 0){
 
 	    if (i+1 >= argc){
 		usage(argv);
@@ -507,6 +525,8 @@ main(int argc, char** argv)
 	usage(argv);
     }
 
+    if (!seed_supplied) memtest_seed = random_memtest_seed();
+    printf("Random seed: %" PRIu64 "\n", memtest_seed);
     get_driver_info(driver_info, MAX_STR_LEN);
 
     PRINTF("num_gpus=%d\n", num_gpus);

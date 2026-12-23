@@ -43,6 +43,8 @@
 #include "cuda_memtest.h"
 #include "portability.h"
 #include <atomic>
+#include "memtest_random.h"
+extern uint64_t memtest_seed;
 
 std::atomic<bool> memory_errors_detected{false};
 
@@ -204,17 +206,14 @@ error_checking(const char* msg, unsigned int blockidx)
     return err;
 }
 
-unsigned int
-get_random_num(void)
+static std::mt19937_64& device_rng()
 {
-    return memtest_random_u32();
+    static thread_local auto rng = make_memtest_rng(memtest_seed, gpu_idx);
+    return rng;
 }
 
-uint64_t
-get_random_num_long(void)
-{
-    return static_cast<uint64_t>(memtest_random_u64());
-}
+unsigned int get_random_num(void) { return static_cast<unsigned int>(device_rng()()); }
+uint64_t get_random_num_long(void) { return device_rng()(); }
 
 
 
