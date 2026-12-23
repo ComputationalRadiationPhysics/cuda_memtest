@@ -133,6 +133,7 @@ extern void get_driver_info(char* info, unsigned int len);
 
 #define SYNC_CUERR_KERNEL(...)  do{ apiError_t cuda_err; \
     __VA_ARGS__; \
+    CUERR(MEMTEST_API_PREFIX(GetLastError)()); \
 	cuda_err = MEMTEST_API_PREFIX(DeviceSynchronize)(); \
         if (cuda_err != MEMTEST_API_PREFIX(Success)) {                \
             FPRINTF("ERROR: CUDA error: %s, line %d, file %s\n", MEMTEST_API_PREFIX(GetErrorString)(cuda_err),  __LINE__, __FILE__); \
