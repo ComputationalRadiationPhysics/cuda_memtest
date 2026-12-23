@@ -38,6 +38,7 @@
  * DEALINGS WITH THE SOFTWARE.
  */
 
+#include <vector>
 #include <cstdio>
 #include "misc.h"
 #include "cuda_memtest.h"
@@ -1159,8 +1160,7 @@ void
 test7(char* ptr, unsigned int tot_num_blocks)
 {
 
-    unsigned int* host_buf;
-    host_buf = (unsigned int*)malloc(BLOCKSIZE);
+    std::vector<unsigned int> host_buf(BLOCKSIZE / sizeof(unsigned int));
     unsigned int err = 0;
     unsigned int i;
     unsigned int iteration = 0;
@@ -1169,7 +1169,7 @@ test7(char* ptr, unsigned int tot_num_blocks)
 	host_buf[i] = get_random_num();
     }
 
-    CUERR(MEMTEST_API_PREFIX(Memcpy)(ptr, host_buf, BLOCKSIZE, MEMTEST_API_PREFIX(MemcpyHostToDevice)));
+    CUERR(MEMTEST_API_PREFIX(Memcpy)(ptr, host_buf.data(), BLOCKSIZE, MEMTEST_API_PREFIX(MemcpyHostToDevice)));
 
 
     char* end_ptr = ptr + tot_num_blocks* BLOCKSIZE;
