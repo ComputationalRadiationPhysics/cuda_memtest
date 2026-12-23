@@ -1,4 +1,6 @@
 
+#include "memtest_cli.h"
+#include <climits>
 #include "portability.h"
 #include <CL/cl.h>
 #include <CL/cl_gl.h>
@@ -209,7 +211,7 @@ allocate_device_mem(memtest_control_t* mc)
 }
 
 void
-usage(char** argv)
+usage(char** argv, int status = 2)
 {
   printf("usage: %s [options]\n", argv[0]);
   printf("The available options are: \n");
@@ -218,7 +220,7 @@ usage(char** argv)
   printf("--num_iterations <n>   #num of iterations in test10 in each pass\n");
   printf("--exit_on_error        #exit the prorgam when memory errors are detected\n");
   printf("--help                 #print out this message\n");
-  exit(1);
+  exit(status);
 }
 
 int
@@ -231,7 +233,7 @@ main(int argc, char **argv)
 
   if (argc >=2 ){
     if( strcmp(argv[1], "--help")== 0){
-      usage(argv);
+      usage(argv, 0);
     }
   }
 
@@ -252,14 +254,16 @@ main(int argc, char **argv)
   for (i =1;i < argc; i++){
 
     if( strcmp(argv[i], "--help")== 0){
-      usage(argv);
+      usage(argv, 0);
     }
 
     if( strcmp(argv[i], "--device") == 0){
       if (i+1 >= argc){
         usage(argv);
       }
-      dev_id =  atoi(argv[i+1]);
+      unsigned int parsed_device = 0;
+      if (!parse_unsigned(argv[i+1], parsed_device, 0u, static_cast<unsigned int>(INT_MAX))) usage(argv);
+      dev_id = static_cast<int>(parsed_device);
       if (dev_id < 0){
         fprintf(stderr, "Error: invalid device number(%d)\n", dev_id);
         exit(1);
@@ -273,7 +277,7 @@ main(int argc, char **argv)
       if (i+1 >= argc){
 	usage(argv);
       }
-      num_iterations = atoi(argv[i+1]);
+      if (!parse_unsigned(argv[i+1], num_iterations, 1u, 2147483647u)) { fprintf(stderr, "ERROR: invalid --num_iterations value\n"); usage(argv); }
       if (num_iterations <= 0){
 	printf("ERROR: invalid number of iterations\n");
 	usage(argv);
@@ -287,7 +291,7 @@ main(int argc, char **argv)
       if (i+1 >= argc){
 	usage(argv);
       }
-      num_passes = atoi(argv[i+1]);
+      if (!parse_unsigned(argv[i+1], num_passes, 1u)) { fprintf(stderr, "ERROR: invalid --num_passes value\n"); usage(argv); }
       if (num_passes <= 0){
 	printf("ERROR: invalid number of passes\n");
 	usage(argv);
