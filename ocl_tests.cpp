@@ -46,8 +46,8 @@ error_checking(memtest_control_t* mc)
 
   if (host_err_count >0){
     memory_errors_detected.store(true, std::memory_order_relaxed);
-    PRINTF("ERROR: error_count=%d\n", host_err_count);
-    PRINTF("ERROR: the last %d error addresses are:\t", MIN(MAX_ERR_RECORD_COUNT, host_err_count));
+    PRINTF("ERROR: error_count=%u\n", host_err_count);
+    PRINTF("ERROR: the first %d error addresses are:\t", MIN(MAX_ERR_RECORD_COUNT, host_err_count));
 
     for (i =0;i < MIN(MAX_ERR_RECORD_COUNT, host_err_count); i++){
       printf("%p\t", (void*)host_err_addr[i]);
@@ -60,8 +60,8 @@ error_checking(memtest_control_t* mc)
 
     }
 
-    host_err_count = 0;
-    rc = clEnqueueWriteBuffer(queue, mc->err_count, CL_TRUE, 0, sizeof(cl_uint), &host_err_count, 0, NULL, NULL); CLERR;
+    const cl_uint zero = 0;
+    rc = clEnqueueWriteBuffer(queue, mc->err_count, CL_TRUE, 0, sizeof(cl_uint), &zero, 0, NULL, NULL); CLERR;
     if (exit_on_error){
       PRINTF("Error Found in Memtest, exiting\n");
       exit(1);
@@ -609,7 +609,7 @@ test8(memtest_control_t* mc)
  repeat:
   PRINTF("test8[mod test]: p1=0x%lx, p2=0x%lx\n", p1,p2);
    for (i = 0;i < MOD_SZ; i++){
-     err += modtest(mc, i, p1, p2);
+     err |= modtest(mc, i, p1, p2);
    }
 
    if (err == 0 && iteration == 0){
