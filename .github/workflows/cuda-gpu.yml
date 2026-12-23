@@ -1,0 +1,20 @@
+name: CUDA GPU sanitizer (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gpu:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: [self-hosted, linux, cuda]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -DCUDA_MEMTEST_BACKEND=cuda -DCUDA_MEMTEST_ENABLE_OPENCL=OFF
+      - run: cmake --build build -j
+      - name: Small-buffer sanitizer coverage
+        run: compute-sanitizer --tool memcheck --error-exitcode 1 ./build/cuda_memtest --device 0 --max_num_blocks 2 --num_iterations 1 --num_passes 1 --pattern 0x12345678
+      - name: Large stress-test indexing
+        run: compute-sanitizer --tool memcheck --error-exitcode 1 ./build/cuda_memtest --device 0 --stress --max_num_blocks 4096 --num_iterations 1 --num_passes 1 --pattern 0x12345678
