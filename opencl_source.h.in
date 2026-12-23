@@ -1,0 +1,4 @@
+#pragma once
+inline constexpr char opencl_kernel_source[] = R"MEMTEST_CL(
+@OPENCL_KERNEL_SOURCE@
+)MEMTEST_CL";
