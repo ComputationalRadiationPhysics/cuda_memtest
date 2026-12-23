@@ -1542,6 +1542,15 @@ allocate_small_mem(void)
     CUERR(MEMTEST_API_PREFIX(Memset)(err_second_read, 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
 }
 
+void free_small_mem(void)
+{
+    CUERR(MEMTEST_API_PREFIX(Free)(err_count));
+    CUERR(MEMTEST_API_PREFIX(Free)(err_addr));
+    CUERR(MEMTEST_API_PREFIX(Free)(err_expect));
+    CUERR(MEMTEST_API_PREFIX(Free)(err_current));
+    CUERR(MEMTEST_API_PREFIX(Free)(err_second_read));
+}
+
 void
 run_tests(char* ptr, unsigned int tot_num_blocks)
 {
