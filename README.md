@@ -236,3 +236,7 @@ Test 10 `[memory stress test]`
 	written as to achieve the maximum bandwidth between the global memory and GPU.
 	This will increase the chance of catching software error. In practice, we found this test quite useful
 	to flush hardware errors as well.
+
+### Repeating random patterns
+
+Both executables accept `--seed <uint64 decimal>`. The generated seed is printed when no seed is supplied. Reuse the seed, backend, device ordinal, test selection and pass count to reproduce random patterns. Device-local PRNG streams are independent of host thread scheduling.

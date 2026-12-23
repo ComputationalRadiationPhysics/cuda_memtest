@@ -9,6 +9,8 @@
 #include <ctime>
 #include <mutex>
 #include <atomic>
+#include "memtest_random.h"
+extern uint64_t memtest_seed;
 
 std::atomic<bool> memory_errors_detected{false};
 
@@ -89,10 +91,10 @@ time_string(void)
 
 
 
-unsigned long
-get_random_num_long(void)
+static unsigned long get_random_num_long(memtest_control_t* mc)
 {
-    return static_cast<unsigned long>(memtest_random_u64());
+    static thread_local auto rng = make_memtest_rng(memtest_seed, mc->device_idx);
+    return static_cast<unsigned long>(rng());
 }
 
 void
@@ -309,7 +311,7 @@ test4(memtest_control_t* mc)
   cl_command_queue queue = mc->queue;
 
   TYPE p1;
-  p1 = get_random_num_long();
+  p1 = get_random_num_long(mc);
 
   move_inv_test(mc, p1);
 }
@@ -486,7 +488,7 @@ test7(memtest_control_t* mc)
   }
 
   for(i=0;i < BLOCKSIZE/sizeof(TYPE); i++){
-    host_buf[i] = get_random_num_long();
+    host_buf[i] = get_random_num_long(mc);
   }
 
   cl_int rc = clEnqueueWriteBuffer(mc->queue, mc->device_mem, CL_TRUE, 0, BLOCKSIZE, host_buf, 0, NULL, NULL); CLERR;
@@ -601,7 +603,7 @@ test8(memtest_control_t* mc)
   if (global_pattern_long){
     p1 = (TYPE)global_pattern_long;
   }else{
-    p1 = (TYPE)get_random_num_long();
+    p1 = (TYPE)get_random_num_long(mc);
   }
 
   p2 = ~p1;
@@ -722,7 +724,7 @@ void test10(memtest_control_t* mc)
   if (global_pattern_long){
     p1 = global_pattern_long;
   }else{
-    p1 = get_random_num_long();
+    p1 = get_random_num_long(mc);
   }
 
   TYPE p2 = ~p1;
