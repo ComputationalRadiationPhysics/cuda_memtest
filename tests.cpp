@@ -68,24 +68,30 @@ extern char driver_info[MAX_STR_LEN];
 
 #define MAX_ERR_RECORD_COUNT 10
 
-#ifdef SM_10
-#define atomicAdd(x, y) do{ (*x) = (*x) + y ;}while(0)
-#define RECORD_ERR(err, p, expect, current) do{	  \
-	atomicAdd(err, 1); \
-	}while(0)
-#else
+// Saturate the total and reserve each diagnostic slot at most once.
+__device__ unsigned int reserve_error(unsigned int* count)
+{
+    unsigned int old = atomicAdd(count, 0u);
+    while (old != 0xffffffffu) {
+        unsigned int observed = atomicCAS(count, old, old + 1u);
+        if (observed == old)
+            return old;
+        old = observed;
+    }
+    return old;
+}
 
-#define RECORD_ERR(err, p, expect, current) do{		\
-	unsigned int idx = atomicAdd(err, 1);		\
-	idx = idx % MAX_ERR_RECORD_COUNT;		\
-	err_addr[idx] = (unsigned long long)p;		\
-	err_expect[idx] = (unsigned long long)expect;	\
-	err_current[idx] = (unsigned long long)current;	\
-	err_second_read[idx] = (unsigned long long)(*p);	\
+template<class T> __device__ T reread(volatile T* p) { return *p; }
+
+#define RECORD_ERR(err, p, expect, current) do{ \
+    unsigned int idx = reserve_error(err); \
+    if (idx < MAX_ERR_RECORD_COUNT) { \
+        err_addr[idx] = (unsigned long long)(p); \
+        err_expect[idx] = (unsigned long long)(expect); \
+        err_current[idx] = (unsigned long long)(current); \
+        err_second_read[idx] = (unsigned long long)reread(p); \
+    } \
 }while(0)
-
-
-#endif
 
 #define MAX_ITERATION 3
 
@@ -141,11 +147,11 @@ error_checking(const char* msg, unsigned int blockidx)
 	FPRINTF("ERROR: The unit serial number is %s\n", devSerialNum);
 	emsg += sprintf(emsg, "ERROR: The unit serial number is %s\n", devSerialNum);
 
-	FPRINTF("ERROR: (%s) %d errors found in block %d\n", msg, err, blockidx);
-	emsg += sprintf(emsg, "ERROR: (%s) %d errors found in block %d\n", msg, err, blockidx);
+	FPRINTF("ERROR: (%s) %u errors found in block %u\n", msg, err, blockidx);
+	emsg += sprintf(emsg, "ERROR: (%s) %u errors found in block %u\n", msg, err, blockidx);
 
-	FPRINTF("ERROR: the last %d error addresses are:\t", MIN(MAX_ERR_RECORD_COUNT, err));
-	emsg += sprintf(emsg, "ERROR: the last %d error addresses are:\t", MIN(MAX_ERR_RECORD_COUNT, err));
+	FPRINTF("ERROR: the first %d error addresses are:\t", MIN(MAX_ERR_RECORD_COUNT, err));
+	emsg += sprintf(emsg, "ERROR: the first %d error addresses are:\t", MIN(MAX_ERR_RECORD_COUNT, err));
 
 	for (i =0;i < MIN(MAX_ERR_RECORD_COUNT, err); i++){
 	    fprintf(stderr, "%p\t", (void*)host_err_addr[i]);
@@ -195,6 +201,7 @@ error_checking(const char* msg, unsigned int blockidx)
 	CUERR(MEMTEST_API_PREFIX(Memset)((void*)&err_addr[0], 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
 	CUERR(MEMTEST_API_PREFIX(Memset)((void*)&err_expect[0], 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
 	CUERR(MEMTEST_API_PREFIX(Memset)((void*)&err_current[0], 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
+        CUERR(MEMTEST_API_PREFIX(Memset)(err_second_read, 0, sizeof(unsigned long long)*MAX_ERR_RECORD_COUNT));
 	if (exit_on_error){
 	    CUERR(MEMTEST_API_PREFIX(DeviceReset)());
 	    exit(ERR_BAD_STATE);
@@ -299,7 +306,7 @@ move_inv_test(char* ptr, unsigned int tot_num_blocks, unsigned int p1, unsigned 
 	dim3 grid;
 	grid.x= GRIDSIZE;
 	SYNC_CUERR_KERNEL(kernel_move_inv_readwrite<<<grid, 1>>>(ptr + i*BLOCKSIZE, end_ptr, p1, p2, err_count, err_addr, err_expect, err_current, err_second_read));
-	err += error_checking("move_inv_readwrite",  i);
+	err |= error_checking("move_inv_readwrite",  i);
 	SHOW_PROGRESS("move_inv_readwrite", i, tot_num_blocks);
     }
 
@@ -307,7 +314,7 @@ move_inv_test(char* ptr, unsigned int tot_num_blocks, unsigned int p1, unsigned 
 	dim3 grid;
 	grid.x= GRIDSIZE;
 	SYNC_CUERR_KERNEL(kernel_move_inv_read<<<grid, 1>>>(ptr + i*BLOCKSIZE, end_ptr, p2, err_count, err_addr, err_expect, err_current, err_second_read));
-	err += error_checking("move_inv_read",  i);
+	err |= error_checking("move_inv_read",  i);
 	SHOW_PROGRESS("move_inv_read", i, tot_num_blocks);
     }
 
@@ -746,7 +753,7 @@ test4(char* ptr, unsigned int tot_num_blocks)
     DEBUG_PRINTF("Test4: Moving inversions test, with random pattern 0x%x and 0x%x\n", p1, p2);
 
  repeat:
-    err += move_inv_test(ptr, tot_num_blocks, p1, p2);
+    err |= move_inv_test(ptr, tot_num_blocks, p1, p2);
 
     if (err == 0 && iteration == 0){
 	return;
@@ -1188,7 +1195,7 @@ test7(char* ptr, unsigned int tot_num_blocks)
 	dim3 grid;
 	grid.x= GRIDSIZE;
 	SYNC_CUERR_KERNEL(kernel_test7_readwrite<<<grid, 1>>>(ptr + i*BLOCKSIZE, end_ptr, ptr, err_count, err_addr, err_expect, err_current, err_second_read));
-	err += error_checking("test7_readwrite",  i);
+	err |= error_checking("test7_readwrite",  i);
 	SHOW_PROGRESS("test7_readwrite", i, tot_num_blocks);
     }
 
@@ -1197,7 +1204,7 @@ test7(char* ptr, unsigned int tot_num_blocks)
 	dim3 grid;
 	grid.x= GRIDSIZE;
 	SYNC_CUERR_KERNEL(kernel_test7_read<<<grid, 1>>>(ptr + i*BLOCKSIZE, end_ptr, ptr, err_count, err_addr, err_expect, err_current, err_second_read));
-	err += error_checking("test7_read",  i);
+	err |= error_checking("test7_read",  i);
 	SHOW_PROGRESS("test7_read", i, tot_num_blocks);
     }
 
@@ -1290,7 +1297,7 @@ modtest(char* ptr, unsigned int tot_num_blocks, unsigned int offset, unsigned in
 	dim3 grid;
 	grid.x= GRIDSIZE;
 	SYNC_CUERR_KERNEL(kernel_modtest_read<<<grid, 1>>>(ptr + i*BLOCKSIZE, end_ptr, offset, p1, err_count, err_addr, err_expect, err_current, err_second_read));
-	err += error_checking("test8[mod test, read", i);
+	err |= error_checking("test8[mod test, read", i);
 	SHOW_PROGRESS("test8[mod test, read]", i, tot_num_blocks);
     }
 
@@ -1317,7 +1324,7 @@ test8(char* ptr, unsigned int tot_num_blocks)
 
     PRINTF("test8[mod test]: p1=0x%x, p2=0x%x\n", p1,p2);
     for (i = 0;i < MOD_SZ; i++){
-	err += modtest(ptr, tot_num_blocks,i, p1, p2);
+	err |= modtest(ptr, tot_num_blocks,i, p1, p2);
     }
 
     if (err == 0 && iteration == 0){
