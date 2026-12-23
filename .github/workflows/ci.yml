@@ -10,6 +10,9 @@ on:
     - cron: '19 4 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: >-
     ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('ref-{0}', github.ref) }}
@@ -18,16 +21,55 @@ concurrency:
 jobs:
   pre-commit:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - name: Install and run pre-commit
         run: |
-          python3 -m pip install --user pre-commit
-          pre-commit run --all-files --show-diff-on-failure
+          python3 -m venv "$RUNNER_TEMP/pre-commit"
+          "$RUNNER_TEMP/pre-commit/bin/pip" install pre-commit
+          "$RUNNER_TEMP/pre-commit/bin/pre-commit" run --all-files --show-diff-on-failure
+
+      - name: Validate matrix container images
+        run: |
+          "$RUNNER_TEMP/pre-commit/bin/python" - <<'PYTHON'
+          import re
+          from pathlib import Path
+
+          import yaml
+
+          jobs = yaml.safe_load(Path(".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+          # Permit only the reviewed Docker Hub repositories and version tags
+          # or immutable SHA-256 digests. No implicit or latest tags.
+          image_ref = re.compile(
+              r"(?:ubuntu|nvidia/cuda|rocm/dev-ubuntu-(?:22|24)\.04)"
+              r"(?::[0-9][a-zA-Z0-9_.-]{0,127}(?:@sha256:[0-9a-f]{64})?"
+              r"|@sha256:[0-9a-f]{64})"
+          )
+          # Split the dollar sign to avoid Actions expression interpolation.
+          for job_name, key, field, expression in (
+              ("ci", "config", "container", "$" + "{{ matrix.config.container }}"),
+              ("arch", "include", "image", "$" + "{{ matrix.image }}"),
+          ):
+              job = jobs[job_name]
+              matrix = job["strategy"]["matrix"]
+              if job["container"]["image"] != expression or set(matrix) != {key}:
+                  raise SystemExit(f"{job_name}: update image validation for the new matrix")
+              entries = matrix[key]
+              if not isinstance(entries, list) or not entries:
+                  raise SystemExit(f"{job_name}: expected a nonempty image matrix")
+              for index, entry in enumerate(entries):
+                  image = entry.get(field) if isinstance(entry, dict) else None
+                  if not isinstance(image, str) or not image_ref.fullmatch(image):
+                      raise SystemExit(f"{job_name}: invalid image in matrix entry {index + 1}: {image!r}")
+          PYTHON
 
   ci:
     needs: [pre-commit]
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     strategy:
       fail-fast: false
@@ -62,22 +104,18 @@ jobs:
           - { compiler: clang, version: "23", cuda: "no", hip: "10.0", container: "rocm/dev-ubuntu-24.04:10.0.0-full" }
 
     container:
-      image: ${{ matrix.config.container }}
+      image: ${{ matrix.config.container }} # zizmor: ignore[unpinned-images] validated by pre-commit job
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Install base dependencies
         run: |
           apt-get update
-          apt-get install -y build-essential ninja-build git pkg-config curl wget ca-certificates gnupg
-
-      - name: Install CMake
-        run: |
-          CMAKE_VERSION=3.28.3
-          curl -fsSL "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz" | tar xz -C /opt
-          echo "/opt/cmake-${CMAKE_VERSION}-linux-x86_64/bin" >> "$GITHUB_PATH"
+          apt-get install -y build-essential ninja-build git pkg-config cmake curl wget ca-certificates gnupg
 
       - name: Install OpenCL
         if: matrix.config.compiler == 'gcc'
@@ -85,34 +123,41 @@ jobs:
 
       - name: Install GCC
         if: matrix.config.compiler == 'gcc'
+        env:
+          GCC_VERSION: ${{ matrix.config.version }}
         run: |
-          GCC_VERSION=${{ matrix.config.version }}
           apt-get install -y gcc-${GCC_VERSION} g++-${GCC_VERSION}
 
       - name: Install Clang
         if: matrix.config.compiler == 'clang' && matrix.config.cuda != 'no'
+        env:
+          CLANG_VERSION: ${{ matrix.config.version }}
         run: |
-          CLANG_VERSION=${{ matrix.config.version }}
           wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm-snapshot.gpg
-          echo "deb [signed-by=/usr/share/keyrings/llvm-snapshot.gpg] http://apt.llvm.org/noble/ llvm-toolchain-noble-${CLANG_VERSION} main" > /etc/apt/sources.list.d/llvm.list
+          echo "deb [signed-by=/usr/share/keyrings/llvm-snapshot.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-${CLANG_VERSION} main" > /etc/apt/sources.list.d/llvm.list
           apt-get update
           apt-get install -y clang-${CLANG_VERSION} lld-${CLANG_VERSION}
 
       - name: Configure CMake
+        env:
+          COMPILER: ${{ matrix.config.compiler }}
+          COMPILER_VERSION: ${{ matrix.config.version }}
+          CUDA_VERSION: ${{ matrix.config.cuda }}
+          HIP_VERSION: ${{ matrix.config.hip }}
         run: |
           CMAKE_FLAGS="-DCMAKE_BUILD_TYPE=Release"
 
-          if [ "${{ matrix.config.compiler }}" = "gcc" ]; then
-            export CC=gcc-${{ matrix.config.version }}
-            export CXX=g++-${{ matrix.config.version }}
+          if [ "$COMPILER" = "gcc" ]; then
+            export CC=gcc-$COMPILER_VERSION
+            export CXX=g++-$COMPILER_VERSION
             CMAKE_FLAGS="${CMAKE_FLAGS} -DCUDA_MEMTEST_BACKEND=none -DCUDA_MEMTEST_ENABLE_OPENCL=ON"
-          elif [ "${{ matrix.config.compiler }}" = "nvcc" ]; then
+          elif [ "$COMPILER" = "nvcc" ]; then
             CMAKE_FLAGS="${CMAKE_FLAGS} -DCUDA_MEMTEST_BACKEND=cuda -DCMAKE_CUDA_ARCHITECTURES=80 -DCUDA_MEMTEST_ENABLE_OPENCL=OFF"
-          elif [ "${{ matrix.config.compiler }}" = "clang" ] && [ "${{ matrix.config.cuda }}" != "no" ]; then
-            export CC=clang-${{ matrix.config.version }}
-            export CXX=clang++-${{ matrix.config.version }}
+          elif [ "$COMPILER" = "clang" ] && [ "$CUDA_VERSION" != "no" ]; then
+            export CC=clang-$COMPILER_VERSION
+            export CXX=clang++-$COMPILER_VERSION
             CMAKE_FLAGS="${CMAKE_FLAGS} -DCUDA_MEMTEST_BACKEND=cuda -DCMAKE_CUDA_COMPILER=${CXX} -DCMAKE_CUDA_HOST_COMPILER=${CXX} -DCMAKE_CUDA_ARCHITECTURES=80 -DCUDA_MEMTEST_ENABLE_OPENCL=OFF"
-          elif [ "${{ matrix.config.compiler }}" = "clang" ] && [ "${{ matrix.config.hip }}" != "no" ]; then
+          elif [ "$COMPILER" = "clang" ] && [ "$HIP_VERSION" != "no" ]; then
             export ROCM_PATH=/opt/rocm
             export CMAKE_PREFIX_PATH="${ROCM_PATH}${CMAKE_PREFIX_PATH:+:${CMAKE_PREFIX_PATH}}"
             export HIP_PLATFORM=amd
@@ -134,6 +179,7 @@ jobs:
   # push/schedule/workflow_dispatch so PR CI stays cheap.
   # Note: matrix context is not available in job-level if; the skip is applied per-step.
   arch:
+    needs: [pre-commit]
     name: arch (${{ matrix.name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -163,12 +209,12 @@ jobs:
             arch: "gfx90a;gfx942"
             extended: false
     container:
-      image: ${{ matrix.image }}
+      image: ${{ matrix.image }} # zizmor: ignore[unpinned-images] validated by pre-commit job
     steps:
       - name: Checkout code
         # Skip extended matrix entries on pull requests
         if: github.event_name != 'pull_request' || matrix.extended == false
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
@@ -199,12 +245,15 @@ jobs:
   windows:
     name: Windows MSVC CUDA build
     runs-on: windows-2022
+    timeout-minutes: 45
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
 
       - name: Install CUDA Toolkit
-        uses: Jimver/cuda-toolkit@v0.2.36
+        uses: Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d # v0.2.36
         with:
           cuda: "12.6.3"
           method: "network"
@@ -243,30 +292,23 @@ jobs:
   ci-jobmatrix:
     name: ci-jobmatrix
     runs-on: ubuntu-latest
-    needs: [ci, windows, arch]
+    timeout-minutes: 45
+    needs: [pre-commit, ci, windows, arch]
     if: always()
     steps:
       - name: Check matrix result
+        env:
+          PRE_COMMIT: ${{ needs.pre-commit.result }}
+          WINDOWS: ${{ needs.windows.result }}
+          BUILD: ${{ needs.ci.result }}
+          ARCH: ${{ needs.arch.result }}
+          EVENT: ${{ github.event_name }}
         run: |
-          if [ "${{ needs.ci.result }}" != "success" ]; then
-            echo "Matrix CI failed: ${{ needs.ci.result }}"
+          if [ "$PRE_COMMIT" != "success" ] || [ "$WINDOWS" != "success" ] || [ "$BUILD" != "success" ]; then
+            echo "Matrix CI failed: pre-commit=$PRE_COMMIT build=$BUILD windows=$WINDOWS"
             exit 1
           fi
-          if [ "${{ needs.windows.result }}" != "success" ]; then
-            echo "Windows CI failed: ${{ needs.windows.result }}"
+          if [ "$ARCH" != "success" ] && { [ "$EVENT" != "pull_request" ] || [ "$ARCH" != "skipped" ]; }; then
+            echo "Arch CI failed: $ARCH"
             exit 1
-          fi
-          # On pull_request, extended steps are skipped so the job still succeeds;
-          # accept success (or skipped if the whole job were skipped).
-          # On push/schedule/workflow_dispatch, require arch success.
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            if [ "${{ needs.arch.result }}" != "success" ] && [ "${{ needs.arch.result }}" != "skipped" ]; then
-              echo "Arch CI failed on PR: ${{ needs.arch.result }}"
-              exit 1
-            fi
-          else
-            if [ "${{ needs.arch.result }}" != "success" ]; then
-              echo "Arch CI failed: ${{ needs.arch.result }}"
-              exit 1
-            fi
           fi
